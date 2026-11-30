@@ -1,4 +1,4 @@
-# deepseek-harness-jev
+# dsh-jev-plugin
 
 The English guide for the `main` integration, including Jev and both Luna Decisions APIs, is on the repository home page: [Read the English README](README.md).
 
@@ -6,11 +6,11 @@ The English guide for the `main` integration, including Jev and both Luna Decisi
 
 The [compatibility smoke guide](docs/testing/compatibility-smoke/README.md) describes `pnpm run test:compatibility`: a fresh official package, disposable DSH installation, Host checks and an actual Jev Web page check, using local deterministic replies.
 
-The Chinese [principles and all features explainer](https://luobosibing2.github.io/dsh-jev-plugin/explainers/dsh-jev-plugin.html) covers all 12 features with a complete skill-selection input/output example. The [Markdown source](docs/explainers/dsh-jev-plugin.md) is maintained in this repository.
+The Chinese [principles and all features explainer](https://colin4k.github.io/dsh-jev-plugin/explainers/dsh-jev-plugin.html) covers all 12 features with a complete skill-selection input/output example. The [Markdown source](docs/explainers/dsh-jev-plugin.md) is maintained in this repository.
 
-The [quick review directory](https://luobosibing2.github.io/dsh-jev-plugin/#quick-review) includes the Chinese [log-admission interview guide](https://luobosibing2.github.io/dsh-jev-plugin/explainers/log-admission-interview.html), covering generic and test logs, design choices, live-model results and their limits. Its [Markdown source](docs/explainers/log-admission-interview.md) is maintained in this repository.
+The [quick review directory](https://colin4k.github.io/dsh-jev-plugin/#quick-review) includes the Chinese [log-admission interview guide](https://colin4k.github.io/dsh-jev-plugin/explainers/log-admission-interview.html), covering generic and test logs, design choices, live-model results and their limits. Its [Markdown source](docs/explainers/log-admission-interview.md) is maintained in this repository.
 
-The Chinese [Goal supervision and completion review](https://luobosibing2.github.io/dsh-jev-plugin/explainers/goal-completion-review.html) follows the two current flows, limited supplements and delivery records, with historical live-model results kept separate. Its [Markdown source](docs/explainers/goal-completion-review.md) is maintained in this repository.
+The Chinese [Goal supervision and completion review](https://colin4k.github.io/dsh-jev-plugin/explainers/goal-completion-review.html) follows the two current flows, limited supplements and delivery records, with historical live-model results kept separate. Its [Markdown source](docs/explainers/goal-completion-review.md) is maintained in this repository.
 
 The [2026-10-09–10 Harness compatibility report](docs/testing/2026-10-09-harness-compatibility/README.md) records official DSH 0.2.1-alpha.2 installation, Web smoke checks, and real DeepSeek Flash / Jev experiments, including retained failures and untested channels.
 

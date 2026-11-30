@@ -1,24 +1,24 @@
-# deepseek-harness-jev
+# dsh-jev-plugin
 
-[English](README.md) | 简体中文 | [中文功能与实测网站](https://luobosibing2.github.io/dsh-jev-plugin/)
+[English](README.md) | 简体中文 | [中文功能与实测网站](https://colin4k.github.io/dsh-jev-plugin/)
 
 **DeepSeek Harness（DSH）的原生插件：使用 Jev 或 Luna Decisions 提供判断。**
 
-`deepseek-harness-jev` 将 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 与 [TypeSafe AI 的 Jev](https://typesafe.ai/) 连接起来，为 Agent 提供技能与文件选择、任务监督、共享发现纠正、工具日志筛选、单次操作审批和历史轨迹阶段导航。12 项功能可在同一个 Jev 设置页分别开启，默认全部关闭。
+`dsh-jev-plugin` 将 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 与 [TypeSafe AI 的 Jev](https://typesafe.ai/) 连接起来，为 Agent 提供技能与文件选择、任务监督、共享发现纠正、工具日志筛选、单次操作审批和历史轨迹阶段导航。12 项功能可在同一个 Jev 设置页分别开启，默认全部关闭。
 
 主模型继续负责规划、生成回答和调用原生工具；已启用功能在 DSH 的技能目录、Agent 生命周期、工具结果与审批等扩展点使用已保存的 Jev 或 Luna Decisions 连接，再按对应功能应用结果。主模型由 DSH 单独配置。接入基于公开的 Cordis / DSH 插件接口，无需修改宿主源码。
 
 这是独立社区项目，并非 DeepSeek 或 Jev 官方发布。当前属于早期插件，支持有界的 [DSH 版本范围](#网页端安装推荐)；接口和模型判断都不构成正确性保证。
 
-[中文功能介绍站](https://luobosibing2.github.io/dsh-jev-plugin/)逐项说明 DSH 原生触发节点、交给判断服务的信息，以及实际测试场景、结果和边界。
+[中文功能介绍站](https://colin4k.github.io/dsh-jev-plugin/)逐项说明 DSH 原生触发节点、交给判断服务的信息，以及实际测试场景、结果和边界。
 
-[原理与全部功能](https://luobosibing2.github.io/dsh-jev-plugin/explainers/dsh-jev-plugin.html)文章说明全部 12 项功能，并展示技能选择的完整输入输出例子。[Markdown 源稿](docs/explainers/dsh-jev-plugin.md)在本仓库维护。
+[原理与全部功能](https://colin4k.github.io/dsh-jev-plugin/explainers/dsh-jev-plugin.html)文章说明全部 12 项功能，并展示技能选择的完整输入输出例子。[Markdown 源稿](docs/explainers/dsh-jev-plugin.md)在本仓库维护。
 
-[快速复习目录](https://luobosibing2.github.io/dsh-jev-plugin/#quick-review)集中列出源码导读。[长日志去噪面试复习](https://luobosibing2.github.io/dsh-jev-plugin/explainers/log-admission-interview.html)说明通用与测试日志流程、设计取舍、真实模型结果及其边界；[Markdown 源稿](docs/explainers/log-admission-interview.md)在本仓库维护。
+[快速复习目录](https://colin4k.github.io/dsh-jev-plugin/#quick-review)集中列出源码导读。[长日志去噪面试复习](https://colin4k.github.io/dsh-jev-plugin/explainers/log-admission-interview.html)说明通用与测试日志流程、设计取舍、真实模型结果及其边界；[Markdown 源稿](docs/explainers/log-admission-interview.md)在本仓库维护。
 
-[Goal 监督与完成补做复习](https://luobosibing2.github.io/dsh-jev-plugin/explainers/goal-completion-review.html)沿入口、判断、采纳、有限补充和送达记录回看当前两条流程。[Markdown 源稿](docs/explainers/goal-completion-review.md)区分当前行为与历史真实模型结果。
+[Goal 监督与完成补做复习](https://colin4k.github.io/dsh-jev-plugin/explainers/goal-completion-review.html)沿入口、判断、采纳、有限补充和送达记录回看当前两条流程。[Markdown 源稿](docs/explainers/goal-completion-review.md)区分当前行为与历史真实模型结果。
 
-`main` 支持 Jev，以及通过 OpenRouter 或 OpenAI 使用 Luna Decisions；每个 profile 独立保存三套连接。[2026-10-07 公开报告](docs/testing/2026-10-07-luna-decisions/README.md)区分固定协议及安装、受控真实样例与真实 DeepSeek Flash 任务。官方 OpenAI 在这些有限样例中调用成功；OpenRouter 的唯一真实诊断返回提供方访问限制的 HTTP 403 后停止。这些结果不建立通用判断准确率或稳定任务收益。
+`main` 支持 Jev，以及通过 OpenRouter 或 OpenAI 使用 Luna Decisions；Jev 可直接选择 DSH 已配置的任意 Jev 分类模型，也保留自定义连接，Luna 保留两套连接。[2026-10-07 公开报告](docs/testing/2026-10-07-luna-decisions/README.md)区分固定协议及安装、受控真实样例与真实 DeepSeek Flash 任务。官方 OpenAI 在这些有限样例中调用成功；OpenRouter 的唯一真实诊断返回提供方访问限制的 HTTP 403 后停止。这些结果不建立通用判断准确率或稳定任务收益。
 
 [2026-10-09–10 Harness 兼容报告](docs/testing/2026-10-09-harness-compatibility/README.md)记录从 DSH 0.1.7-rc.2 升至 0.2.1-alpha.2 的适配、正式安装与 Web 检查，以及新一轮真实 DeepSeek Flash / Jev 任务。原始插件被新版安装器的版本检查拒绝；本次修改同步依赖并适配受影响的公开 API。报告分别记录真实任务、固定初始遗漏的完成诊断、确定性生命周期测试及本轮未实测的提供方渠道。
 
@@ -55,7 +55,7 @@
 
 **功能分支不等于已合入 main。** 工具输出筛选已进入 `main`；`codex/jev-tool-output-admission` 保留开发快照。原生网页执行在 `codex/jev-native-web-execution`，该方向目前**暂停，普通网站效果未通过验收**。其他历史分支保留早期实现。切换前请看[分支状态](docs/branches.md)。
 
-插话分流要求 Host 提供公开的 `Agent.interruptResponse()` 能力。未打本功能补丁的已发布 DSH 0.2.2-alpha.2 不具备该能力。在缺少能力的 Host 上保持分流关闭；开启后会在分类前明确报告 Host 能力不足。本地源码联动使用配套 DSH 源码改动，不代表该能力已包含在发布包中。
+插话分流要求 Host 提供公开的 `Agent.interruptResponse()` 能力。未打本功能补丁的已发布 DSH 0.2.2-alpha.2 和 0.2.2-rc.5 均不具备该能力。在缺少能力的 Host 上保持分流关闭；开启后会在分类前明确报告 Host 能力不足。本地源码联动使用配套 DSH 源码改动，不代表该能力已包含在发布包中。
 
 ## 完成核查
 
@@ -69,7 +69,7 @@
 
 发送前按现有字符预算检查完整输入；超长不裁剪、不自动摘要。原始要求缺失、预算拒绝、接口错误或无效答案会提示本次完成核查未完成，保留主模型回答并等待 **Retry / Cancel（重试 / 取消）**。重试读取当前材料与已保存设置；技术重试不计入 N+1 次正常核查，也不消耗或重置已使用的补充轮数。取消只结束核查，不将任务判为成功或失败。结论、记录与生命周期详情见[包参考](packages/jev/README.md#ordinary-completion-checks)。
 
-[完成核查流程导读](https://luobosibing2.github.io/dsh-jev-plugin/explainers/jev-completion-flow.html)展示 Todo 触发、两个判断问题、补充循环和失败处理。[Markdown 源稿](docs/explainers/jev-completion-flow.md)随实现维护。
+[完成核查流程导读](https://colin4k.github.io/dsh-jev-plugin/explainers/jev-completion-flow.html)展示 Todo 触发、两个判断问题、补充循环和失败处理。[Markdown 源稿](docs/explainers/jev-completion-flow.md)随实现维护。
 
 ## 阶段导航
 
@@ -87,15 +87,15 @@
 
 ## 网页端安装（推荐）
 
-安装包声明 `>=0.1.7-rc.1 <=0.2.0-rc.2 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-alpha.2`。兼容报告覆盖前八个发布版本，包括 0.2.1-rc.2 和 0.2.1-rc.5；新增的精确 0.2.2-alpha.2 声明允许本地验证的配套源码 Host，不代表未打补丁的发布包具备响应中断能力。其他版本，包括 0.2.1-alpha.1，不在声明范围内。直接填写 GitHub 仓库地址即可，无需克隆源码、手动打包或登录 npm。
+安装包声明 `>=0.1.7-rc.1 <=0.2.0-rc.2 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-rc.5`。兼容报告覆盖较早版本；当前开发和确定性测试基线为 DSH **0.2.2-rc.5**。精确的 0.2.2-alpha.2 声明允许本地验证的配套源码 Host；两个已发布 0.2.2 版本都不包含插话分流所需的响应中断能力，在未打补丁的 Host 上应保持该功能关闭。其他版本，包括 0.2.1-alpha.1，不在声明范围内。直接填写 GitHub 仓库地址即可，无需克隆源码、手动打包或登录 npm。
 
 1. 打开 **侧边栏「插件」→「添加插件」**。
 2. 在 **「包名或地址」** 中粘贴下面的 GitHub 地址，点击 **「安装」**。
 3. 安装完成后点击 **「立即启用」**；若提示下次启动后加载，重启当前 DSH profile。
-4. 在已安装插件列表中点击 **查看 @dsh-jev/plugin**，进入 Jev 页面配置服务地址、模型和 API Key，再按需开启功能。
+4. 在已安装插件列表中点击 **查看 @dsh-jev/plugin**，进入 Jev 页面选择 DSH 已配置的 Jev 模型，或填写自定义服务地址、模型和 API Key，再按需开启功能。
 
 ```text
-https://github.com/luobosibing2/deepseek-harness-jev
+https://github.com/colin4k/dsh-jev-plugin
 ```
 
 ![DSH 添加插件窗口，已填入 deepseek-harness-jev 的 GitHub 仓库 URL](docs/images/install-from-github.jpg)
@@ -104,7 +104,7 @@ https://github.com/luobosibing2/deepseek-harness-jev
 
 **插件启用与功能启用是两层开关：12 项 Jev 功能默认仍为关闭。** 安装作用于当前 Web 连接的 Host profile；Host 需可运行 pnpm 并访问 GitHub。仓库已包含可直接加载的插件入口和预构建文件，不会在用户机器上编译源码，也不要求发布 npm 包。
 
-当前 GitHub 入口提供 `main` 的功能，不包含实验分支。历史 [v0.1.0 安装包](https://github.com/luobosibing2/deepseek-harness-jev/releases/tag/v0.1.0)不含新合入的日志筛选功能；需要自行修改代码时再看下面的源码构建步骤。
+当前 GitHub 入口提供 `main` 的功能，不包含实验分支。历史 [v0.1.0 安装包](https://github.com/colin4k/dsh-jev-plugin/releases/tag/v0.1.0)不含新合入的日志筛选功能；需要自行修改代码时再看下面的源码构建步骤。
 
 ## 从源码安装（开发者）
 
@@ -114,15 +114,15 @@ https://github.com/luobosibing2/deepseek-harness-jev
 
 - 推荐 Node.js **24.11 或更高版本**；发布构建使用 Node 24.14.1 检查。
 - `PATH` 中可用的 pnpm **11.7.0**。
-- 开发基线：DeepSeek Harness CLI 和开发依赖 **0.2.2-alpha.2**，以及 Cordis **4.0.6-alpha.1**。这些精确构建版本与上面的安装兼容范围分开维护；请使用下面的精确版本号，npm 的 `latest` 标签可能指向另一版本。
-- 在 DSH 中配置好主模型，以及所选 Jev 兼容 System One 服务或 Luna API 的凭据。
+- 开发基线：DeepSeek Harness CLI 和开发依赖 **0.2.2-rc.5**，以及 Cordis **4.1.0**、Loader **1.1.0**。这些精确构建版本与上面的安装兼容范围分开维护；请使用下面的精确版本号，npm 的 `latest` 标签可能指向另一版本。
+- 在 DSH 中配置好主模型，以及所选 Jev 兼容 System One 服务或 Luna API 的凭据；DSH 模型选择另需 pi-ai **1.3+** 分类器支持。
 
-旧版 DSH 支持针对已构建正式包的安装与运行。从源码构建，以及使用新生成 Remote 声明的 TypeScript 项目，使用 0.2.2-alpha.2 开发基线。
+旧版 DSH 支持针对已构建正式包的安装与运行。从源码构建，以及使用新生成 Remote 声明的 TypeScript 项目，使用 0.2.2-rc.5 开发基线。
 
 如尚未安装工具：
 
 ```sh
-npm install --global pnpm@11.7.0 @deepseek-ai/dsh@0.2.2-alpha.2
+npm install --global pnpm@11.7.0 @deepseek-ai/dsh@0.2.2-rc.5
 ```
 
 ### 构建安装包
@@ -130,8 +130,8 @@ npm install --global pnpm@11.7.0 @deepseek-ai/dsh@0.2.2-alpha.2
 从源码构建 `.tgz`，再使用网页端或官方 CLI 安装。
 
 ```sh
-git clone https://github.com/luobosibing2/deepseek-harness-jev.git
-cd deepseek-harness-jev
+git clone https://github.com/colin4k/dsh-jev-plugin.git
+cd dsh-jev-plugin
 pnpm install --frozen-lockfile
 pnpm run build
 mkdir -p dist
@@ -141,8 +141,8 @@ pnpm -C packages/jev pack --pack-destination "$PWD/dist"
 Windows 用户可在 PowerShell 中运行对应步骤：
 
 ```powershell
-git clone https://github.com/luobosibing2/deepseek-harness-jev.git
-Set-Location deepseek-harness-jev
+git clone https://github.com/colin4k/dsh-jev-plugin.git
+Set-Location dsh-jev-plugin
 pnpm install --frozen-lockfile
 pnpm run build
 New-Item -ItemType Directory -Force .\dist | Out-Null
@@ -169,19 +169,22 @@ dsh --profile jev
 ## 配置判断连接
 
 1. 打开 **Jev → 设置与功能**，在**判断模型**中选择 **Jev** 或 **Luna Decisions**；Luna 还可在 **Luna API** 中选择 **OpenRouter** 或 **OpenAI**。
-2. 检查完整请求地址和凭据引用。Jev 保留原自定义地址和模型；Luna 使用对应 API 的固定模型标识。
-3. 保存连接，再通过凭据控件保存 API Key。每套连接分别保存地址和凭据引用，不要把密钥写入源码或仓库 URL。
+2. 在**模型来源**中选择 **DSH 已配置模型**，即可挑选 DSH Models 中已配置 provider 暴露的任意 Jev 分类模型；也可选择 **自定义端点**，继续使用旧的手填 System One 连接。前者只保存 provider/model 引用，请求时从当前 DSH 模型配置解析地址、请求头和凭据引用；Luna 使用对应 API 的固定模型标识。
+3. DSH 已配置模型的 API Key 在 DSH 凭据中管理，Models 设置变化后点击**刷新模型**。自定义连接则保存地址、模型，再通过凭据控件保存 API Key。不要把密钥写入源码或仓库 URL。
 4. 点击**测试连接**，发送固定 Choice、Score、Noul 问题。通过表示三类回答均完成协议校验，不表示实际任务判断质量。
 5. 只开启需要的功能。所有已启用功能使用已保存判断连接；切换模型不会改变功能开关、阈值、数量参数或共用超时。
 6. 在**判断记录**中核对本次连接、提供方返回模型、实际请求、原始响应、统一答案、已知用量和动作回执。
 
 | 连接 | 默认完整请求地址 | 请求模型 | 默认凭据引用 |
 | --- | --- | --- | --- |
-| Jev | 原 System One 地址，例如 `https://api.typesafe.ai/v1/systemone` | 原模型，例如 `jev-latest` | 原引用，初始为 `JEV_API_KEY` |
+| Jev / DSH 已配置模型 | 当前 provider 地址，例如 `https://api.typesafe.ai/v1/systemone` | 选中的 Jev 分类模型，例如 `jev-latest` | 当前 provider 的 `apiKeyEnv`，由 DSH 管理 |
+| Jev / 自定义端点 | 原 System One 地址，例如 `https://api.typesafe.ai/v1/systemone` | 原模型，例如 `jev-latest` | 原引用，初始为 `JEV_API_KEY` |
 | Luna / OpenRouter | `https://openrouter.ai/api/alpha/decisions` | `openai/gpt-6-luna-decisions` | `JEV_LUNA_OPENROUTER_API_KEY` |
 | Luna / OpenAI | `https://api.openai.com/v1/decisions` | `gpt-6-luna` | `JEV_LUNA_OPENAI_API_KEY` |
 
-接入其他兼容 TypeSafe 的 System One 服务时，选择 **Jev**，填写完整 POST 地址和模型名称，再把 API Key 保存到自选的凭据引用。例如，一份[第三方 TokenPlan 报告](https://github.com/AstrBotDevs/AstrBot/issues/10920)使用 `https://discovery-api.intern-ai.org.cn/v1/systemone` 和模型 `intern-decision-4b`；凭据引用可填 `TOKENPLAN_API_KEY`。保存密钥本身，不加 `Bearer ` 前缀，插件会自动添加 `Authorization: Bearer` 请求头。本项目未对这个示例进行真实服务验证。
+配置模型列表从 DSH 的 `llm-pi-ai` providers 中识别 Jev 分类模型 ID 或名称，包括 `~typesafe/jev-latest` 等别名，不把普通聊天模型列为选项。请求通过 pi-ai 的分类器传输调用 System One 及兼容 provider API，而不是把 Jev 当聊天模型。所选模型被移除、provider 无可用凭据或请求失败时，下一次尝试会明确报错，不自动回退。
+
+接入其他兼容 TypeSafe 的 System One 服务时，选择 **Jev → 自定义端点**，填写完整 POST 地址和模型名称，再把 API Key 保存到自选的凭据引用。例如，一份[第三方 TokenPlan 报告](https://github.com/AstrBotDevs/AstrBot/issues/10920)使用 `https://discovery-api.intern-ai.org.cn/v1/systemone` 和模型 `intern-decision-4b`；凭据引用可填 `TOKENPLAN_API_KEY`。保存密钥本身，不加 `Bearer ` 前缀，插件会自动添加 `Authorization: Bearer` 请求头。本项目未对这个示例进行真实服务验证。
 
 Jev 连接按 System One 格式发送 Choice、Score 和 Noul 问题。调用方未提供 Noul criteria 时，请求会带上 `criteria: {"true":"","false":""}`，以适配要求该字段的服务。显式 criteria（包括部分字段或 null 值）保留原内容，提供方可能有更严格的限制。插件根据类型化问题构建请求体，不接受任意 POST 请求体或聊天补全协议。保存自定义连接后，可通过**测试连接**及其**判断记录**核对结果；可在记录中查看 HTTP 状态码和原始响应。Jev 或 Luna 的响应体在解压后超过 2 MB 时，插件会停止读取，记录失败及 HTTP 状态码，不保存不完整的响应体。
 
@@ -219,7 +222,7 @@ Jev 连接按 System One 格式发送 Choice、Score 和 Noul 问题。调用方
 
 ## 开发
 
-项目名称为 `deepseek-harness-jev`；内部安装包与导入标识保留 `@dsh-jev/plugin`，与已有 profile 的插件配置一致。
+项目现名为 `dsh-jev-plugin`；内部安装包与导入标识保留 `@dsh-jev/plugin`，与已有 profile 的插件配置一致。
 
 仓库根目录是 GitHub 安装入口，`packages/jev` 保留开发源码；`pnpm run build` 会同步生成 `runtime/`，发布源码改动时应一并提交这些生成文件。
 
