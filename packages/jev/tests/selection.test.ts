@@ -690,7 +690,7 @@ describe('selection hooks through host plugin paths', () => {
     expect(requests).toHaveLength(0)
     const childId = SessionId('child-' + root)
     const childSession = Session.create(childId, [], {
-      version: SESSION_FORMAT_VERSION, id: childId, createdAt: 0, cwd: root, isSeeded: false,
+      version: SESSION_FORMAT_VERSION, id: childId, createdAt: 0, cwd: root, isSeeded: false, parentSession: agent.id,
     })
     childSession.append('user/message', user('Find alpha'), { surfaceOp: 'append' })
     const child = { ...agent, id: childId, session: childSession } as Agent

@@ -1,22 +1,22 @@
-# deepseek-harness-jev
+# dsh-jev-plugin
 
-English | [简体中文](README.zh-CN.md) | [中文功能与实测网站](https://luobosibing2.github.io/dsh-jev-plugin/)
+English | [简体中文](README.zh-CN.md) | [中文功能与实测网站](https://colin4k.github.io/dsh-jev-plugin/)
 
 **Native DeepSeek Harness (DSH) plugin with Jev or Luna Decisions as its judgment model.**
 
-`deepseek-harness-jev` connects [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) to [Jev by TypeSafe AI](https://typesafe.ai/) for agent skill and file selection, task supervision, shared-finding corrections, tool-output filtering, single-operation approval assistance, and historical stage navigation. Its 12 features are individually configurable from one Jev settings page and are all disabled by default.
+`dsh-jev-plugin` connects [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) to [Jev by TypeSafe AI](https://typesafe.ai/) for agent skill and file selection, task supervision, shared-finding corrections, tool-output filtering, single-operation approval assistance, and historical stage navigation. Its 12 features are individually configurable from one Jev settings page and are all disabled by default.
 
 The main model continues to plan, generate answers, and call native tools. Enabled features use the saved Jev or Luna Decisions connection at DSH extension points for skill catalogs, agent lifecycle, tool results, and approvals, then apply results according to each feature. DSH configures the main model separately. Integration uses public Cordis / DSH plugin APIs without modifying the host source.
 
 This is an independent community project, not an official DeepSeek or Jev release. It is an early-stage plugin with a bounded [DSH compatibility range](#install-through-the-web-ui-recommended); its APIs and model judgments are not a correctness guarantee.
 
-The [Chinese feature website](https://luobosibing2.github.io/dsh-jev-plugin/) explains each DSH integration point, the information sent to the judgment service, and the observed test cases and limits.
+The [Chinese feature website](https://colin4k.github.io/dsh-jev-plugin/) explains each DSH integration point, the information sent to the judgment service, and the observed test cases and limits.
 
-The Chinese [principles and all features explainer](https://luobosibing2.github.io/dsh-jev-plugin/explainers/dsh-jev-plugin.html) covers all 12 features and includes a complete skill-selection input/output example. Its [Markdown source](docs/explainers/dsh-jev-plugin.md) is maintained in this repository.
+The Chinese [principles and all features explainer](https://colin4k.github.io/dsh-jev-plugin/explainers/dsh-jev-plugin.html) covers all 12 features and includes a complete skill-selection input/output example. Its [Markdown source](docs/explainers/dsh-jev-plugin.md) is maintained in this repository.
 
-The [quick review directory](https://luobosibing2.github.io/dsh-jev-plugin/#quick-review) links to short source guides. The Chinese [log-admission interview guide](https://luobosibing2.github.io/dsh-jev-plugin/explainers/log-admission-interview.html) covers generic and test logs, design choices, live-model results and their limits; its [Markdown source](docs/explainers/log-admission-interview.md) is kept here.
+The [quick review directory](https://colin4k.github.io/dsh-jev-plugin/#quick-review) links to short source guides. The Chinese [log-admission interview guide](https://colin4k.github.io/dsh-jev-plugin/explainers/log-admission-interview.html) covers generic and test logs, design choices, live-model results and their limits; its [Markdown source](docs/explainers/log-admission-interview.md) is kept here.
 
-The Chinese [Goal supervision and completion review](https://luobosibing2.github.io/dsh-jev-plugin/explainers/goal-completion-review.html) follows the two current flows from their hooks through judgments, adoption, limited supplements and delivery records. Its [Markdown source](docs/explainers/goal-completion-review.md) separates current behavior from historical live-model results.
+The Chinese [Goal supervision and completion review](https://colin4k.github.io/dsh-jev-plugin/explainers/goal-completion-review.html) follows the two current flows from their hooks through judgments, adoption, limited supplements and delivery records. Its [Markdown source](docs/explainers/goal-completion-review.md) separates current behavior from historical live-model results.
 
 `main` supports Jev and Luna Decisions through OpenRouter or OpenAI, with three separate saved connections per profile. The [2026-10-07 public report](docs/testing/2026-10-07-luna-decisions/README.md) separates fixed protocol/installation checks, controlled live samples, and real DeepSeek Flash tasks. Official OpenAI calls succeeded in these limited samples; the only live OpenRouter diagnostic returned a provider-access HTTP 403 and was stopped. These results do not establish general judgment accuracy or stable task benefit.
 
@@ -69,7 +69,7 @@ One judgment request asks two Choice questions: `assessment` chooses `complete`,
 
 The full input is checked against the existing character budget before dispatch. Oversized input is neither cropped nor automatically summarized. Missing original requirements, budget rejection, transport errors or invalid answers show that the completion check did not finish and wait for **Retry / Cancel**, while retaining the main answer. Retry reads current materials and saved settings. Technical retries do not count toward N+1 normal checks and neither consume nor reset supplement rounds already used. Cancel ends the check without declaring the task successful or failed. See the [package reference](packages/jev/README.md#ordinary-completion-checks) for result meanings, records and lifecycle details.
 
-The Chinese [completion-check flow guide](https://luobosibing2.github.io/dsh-jev-plugin/explainers/jev-completion-flow.html) shows the Todo trigger, two-question judgment, supplement loop and failure handling. Its [Markdown source](docs/explainers/jev-completion-flow.md) is maintained with the implementation.
+The Chinese [completion-check flow guide](https://colin4k.github.io/dsh-jev-plugin/explainers/jev-completion-flow.html) shows the Todo trigger, two-question judgment, supplement loop and failure handling. Its [Markdown source](docs/explainers/jev-completion-flow.md) is maintained with the implementation.
 
 ## Stage navigation
 
@@ -87,15 +87,15 @@ When stage analysis finishes or is cancelled, the Host releases the batch's work
 
 ## Install through the Web UI (recommended)
 
-The package declares `>=0.1.7-rc.1 <=0.2.0-rc.2 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-alpha.2`. The compatibility reports cover the eight earlier released runtimes, including 0.2.1-rc.2 and 0.2.1-rc.5. The exact 0.2.2-alpha.2 entry additionally permits the locally validated source Host; it does not make the unpatched published release capable of response interruption. Other versions, including 0.2.1-alpha.1, remain outside this declaration. Install directly from the GitHub repository URL. No source checkout, manual packaging, or npm login is required.
+The package declares `>=0.1.7-rc.1 <=0.2.0-rc.2 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-rc.5`. Compatibility reports cover earlier runtimes, and the current development and deterministic test baseline is DSH **0.2.2-rc.5**. The exact 0.2.2-alpha.2 entry additionally permits the locally validated source Host. Neither published 0.2.2-alpha.2 nor 0.2.2-rc.5 declares the `Agent.interruptResponse()` capability required by interjection routing; keep that feature off on an unpatched Host. Other versions, including 0.2.1-alpha.1, remain outside this declaration. Install directly from the GitHub repository URL. No source checkout, manual packaging, or npm login is required.
 
 1. Open **Plugins in the sidebar → Add plugin**.
 2. Paste the GitHub URL below into **Package name or address**, then click **Install**.
 3. Click **Enable now** after installation. Restart the current profile only if DSH says it will load on the next start.
-4. Select **View @dsh-jev/plugin** in the installed plugin list to open its Jev page. Configure the endpoint, model, and API key, then enable the individual features you need.
+4. Select **View @dsh-jev/plugin** in the installed plugin list to open its Jev page. Choose a Jev model already configured in DSH or enter a custom endpoint, model, and API key, then enable the individual features you need.
 
 ```text
-https://github.com/luobosibing2/deepseek-harness-jev
+https://github.com/colin4k/dsh-jev-plugin
 ```
 
 ![DSH Add plugin dialog with the deepseek-harness-jev GitHub repository URL entered](docs/images/install-from-github.jpg)
@@ -104,7 +104,7 @@ https://github.com/luobosibing2/deepseek-harness-jev
 
 **Enabling the package does not enable its 12 Jev features; they remain off by default.** Installation applies to the Host profile serving the current Web UI. The Host needs pnpm and access to GitHub. The repository includes the plugin entry and prebuilt files, so installation does not compile source on the user's machine or require an npm registry publication.
 
-The GitHub entry provides the `main` features, not experimental branches. The older [v0.1.0 release](https://github.com/luobosibing2/deepseek-harness-jev/releases/tag/v0.1.0) does not include the newly integrated log filters. Build from source below only when changing or building the code yourself.
+The GitHub entry provides the `main` features, not experimental branches. The older [v0.1.0 release](https://github.com/colin4k/dsh-jev-plugin/releases/tag/v0.1.0) does not include the newly integrated log filters. Build from source below only when changing or building the code yourself.
 
 ## Install from source (developers)
 
@@ -114,15 +114,15 @@ Use the following steps when modifying or building the plugin yourself. Existing
 
 - Node.js **24.11 or later** is recommended; the publication build is checked on Node 24.14.1.
 - pnpm **11.7.0** available on `PATH`.
-- Development baseline: DeepSeek Harness CLI and development packages **0.2.2-alpha.2**, with Cordis **4.0.6-alpha.1**. These exact build versions are separate from the supported installation range above. Use the explicit version below because npm's `latest` tag can point to a different release.
-- A configured main-model provider in DSH, plus credentials for your selected Jev-compatible System One service or Luna API.
+- Development baseline: DeepSeek Harness CLI and development packages **0.2.2-rc.5**, with Cordis **4.1.0** and Loader **1.1.0**. These exact build versions are separate from the supported installation range above. Use the explicit version below because npm's `latest` tag can point to a different release.
+- A configured main-model provider in DSH, plus credentials for your selected Jev-compatible System One service or Luna API. Configured Jev selection also uses pi-ai **1.3+** classifier support.
 
-Legacy DSH support covers installing and running the built package. Source builds and TypeScript consumers of the generated Remote declarations use the 0.2.2-alpha.2 development baseline.
+Legacy DSH support covers installing and running the built package. Source builds and TypeScript consumers of the generated Remote declarations use the 0.2.2-rc.5 development baseline.
 
 If needed, install the tools:
 
 ```sh
-npm install --global pnpm@11.7.0 @deepseek-ai/dsh@0.2.2-alpha.2
+npm install --global pnpm@11.7.0 @deepseek-ai/dsh@0.2.2-rc.5
 ```
 
 ### Build the package
@@ -130,8 +130,8 @@ npm install --global pnpm@11.7.0 @deepseek-ai/dsh@0.2.2-alpha.2
 Build a `.tgz` from source, then install it through the Web UI or official CLI.
 
 ```sh
-git clone https://github.com/luobosibing2/deepseek-harness-jev.git
-cd deepseek-harness-jev
+git clone https://github.com/colin4k/dsh-jev-plugin.git
+cd dsh-jev-plugin
 pnpm install --frozen-lockfile
 pnpm run build
 mkdir -p dist
@@ -141,8 +141,8 @@ pnpm -C packages/jev pack --pack-destination "$PWD/dist"
 On Windows, run the equivalent steps in PowerShell:
 
 ```powershell
-git clone https://github.com/luobosibing2/deepseek-harness-jev.git
-Set-Location deepseek-harness-jev
+git clone https://github.com/colin4k/dsh-jev-plugin.git
+Set-Location dsh-jev-plugin
 pnpm install --frozen-lockfile
 pnpm run build
 New-Item -ItemType Directory -Force .\dist | Out-Null
@@ -169,19 +169,22 @@ Open the authenticated Web address printed by DSH. Configure your main model thr
 ## Configure the judgment connection
 
 1. Open **Jev → Settings and features**, then select **Jev** or **Luna Decisions** under **Judgment model**. Luna also exposes **OpenRouter** or **OpenAI** under **Luna API**.
-2. Check the full request address and credential reference. Jev retains your saved custom address and model; Luna uses the fixed model for its selected API.
-3. Save the connection, then save its API key through the credential control. Each connection has its own saved address and credential reference. Do not put a key in source files or a repository URL.
+2. Under **Model source**, choose **Configured DSH model** to select any Jev classifier exposed by a provider already configured in DSH Models, or choose **Custom endpoint** for the legacy manual System One connection. Configured selection stores only the provider/model reference; endpoint, headers, and credential reference are resolved from the current DSH model profile when a request starts. Luna uses the fixed model for its selected API.
+3. For a configured DSH model, manage the API key in DSH credentials and refresh the list after changing Models settings. For a custom connection, save the endpoint, model, and API key through the credential control. Do not put a key in source files or a repository URL.
 4. Select **Test connection** to send fixed Choice, Score, and Noul questions. A successful test means all three answers passed protocol validation; it does not establish task quality.
 5. Enable only the features you need. All enabled features use the saved judgment connection; changing models does not change feature switches, thresholds, counts, or the shared timeout.
 6. Inspect **Decision records** for the attempt's connection, provider-reported model, sent requests, raw provider responses, normalized answers, known usage, and action receipts.
 
 | Connection | Default full request address | Request model | Default credential reference |
 | --- | --- | --- | --- |
-| Jev | Your existing System One address, for example `https://api.typesafe.ai/v1/systemone` | Your existing model, for example `jev-latest` | Your existing reference, initially `JEV_API_KEY` |
+| Jev / configured DSH model | Current provider endpoint, for example `https://api.typesafe.ai/v1/systemone` | Selected Jev classifier, for example `jev-latest` | Current provider `apiKeyEnv`; managed in DSH |
+| Jev / custom endpoint | Your existing System One address, for example `https://api.typesafe.ai/v1/systemone` | Your existing model, for example `jev-latest` | Your existing reference, initially `JEV_API_KEY` |
 | Luna / OpenRouter | `https://openrouter.ai/api/alpha/decisions` | `openai/gpt-6-luna-decisions` | `JEV_LUNA_OPENROUTER_API_KEY` |
 | Luna / OpenAI | `https://api.openai.com/v1/decisions` | `gpt-6-luna` | `JEV_LUNA_OPENAI_API_KEY` |
 
-For another TypeSafe-compatible System One service, select **Jev**, enter its complete POST URL and model name, and save its API key under your chosen credential reference. For example, a [third-party TokenPlan report](https://github.com/AstrBotDevs/AstrBot/issues/10920) uses `https://discovery-api.intern-ai.org.cn/v1/systemone` with model `intern-decision-4b`; `TOKENPLAN_API_KEY` can be its credential reference. Save the key itself without the `Bearer ` prefix: the plugin adds the `Authorization: Bearer` header. This example has not been tested against the live service here.
+The configured-model list recognizes Jev classifier IDs and names in DSH's `llm-pi-ai` providers, including aliases such as `~typesafe/jev-latest`; ordinary chat-only providers are not offered. It uses pi-ai's classifier transport for System One and compatible provider APIs rather than treating Jev as a chat model. If the selected model disappears or its provider has no usable credential, the next request fails explicitly instead of falling back.
+
+For another TypeSafe-compatible System One service, select **Jev → Custom endpoint**, enter its complete POST URL and model name, and save its API key under your chosen credential reference. For example, a [third-party TokenPlan report](https://github.com/AstrBotDevs/AstrBot/issues/10920) uses `https://discovery-api.intern-ai.org.cn/v1/systemone` with model `intern-decision-4b`; `TOKENPLAN_API_KEY` can be its credential reference. Save the key itself without the `Bearer ` prefix: the plugin adds the `Authorization: Bearer` header. This example has not been tested against the live service here.
 
 The Jev connection sends Choice, Score, and Noul questions in the System One format. A Noul question without caller-supplied criteria sends `criteria: {"true":"","false":""}` for services that require that field. Explicit criteria, including partial or null values, retain their original content; a provider may impose stricter limits. The plugin creates the request body from its typed questions and does not accept arbitrary POST bodies or chat-completion protocols. After saving a custom connection, use **Test connection** and inspect its **Decision records**. Decision records include the HTTP status and original response. If a Jev or Luna response body exceeds 2 MB after decompression, the plugin stops reading and records the failure and HTTP status without retaining a partial body.
 
@@ -218,7 +221,7 @@ Disable individual features in the Jev page. For package removal, consult `dsh p
 
 ## Development
 
-The project is named `deepseek-harness-jev`; its internal package and import identifier remains `@dsh-jev/plugin`, matching existing profile plugin configurations.
+The project is named `dsh-jev-plugin`; its internal package and import identifier remains `@dsh-jev/plugin`, matching existing profile plugin configurations.
 
 The repository root is the GitHub install entry; `packages/jev` retains development sources. `pnpm run build` also regenerates `runtime/`; commit these generated files when releasing source changes.
 

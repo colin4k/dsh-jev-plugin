@@ -15,7 +15,7 @@ const LABEL_KEYS = {
     mixed: 'stageMixed', unknown: 'stageUnknown',
 };
 const CONNECTION_KEYS = {
-    jev: 'connectionJev', 'luna-openrouter': 'connectionLunaOpenRouter', 'luna-openai': 'connectionLunaOpenAI',
+    jev: 'connectionJev', 'jev-configured': 'connectionJev', 'luna-openrouter': 'connectionLunaOpenRouter', 'luna-openai': 'connectionLunaOpenAI',
 };
 function format(value) {
     if (typeof value === 'string')

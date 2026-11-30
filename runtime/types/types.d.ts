@@ -57,7 +57,19 @@ export interface JevResponse {
 }
 export type JevJudgmentModel = 'jev' | 'luna';
 export type JevLunaApi = 'openrouter' | 'openai';
-export type JevConnectionId = 'jev' | 'luna-openrouter' | 'luna-openai';
+export type JevConnectionId = 'jev' | 'jev-configured' | 'luna-openrouter' | 'luna-openai';
+/** Stable reference to a model already configured in DSH; never contains credentials. */
+export type JevModelRef = {
+    provider: string;
+    model: string;
+};
+/** Non-secret model option shown in the Jev settings page. */
+export type JevConfiguredModel = JevModelRef & {
+    name: string;
+    providerName: string;
+    baseUrl: string;
+};
+export declare function isJevConnectionId(id: JevConnectionId): boolean;
 /** Profile settings contain credential references, never authentication values. */
 export interface JevConfigValues {
     baseUrl: string;
@@ -71,6 +83,7 @@ export interface JevConfigValues {
     lunaOpenRouterCredentialRef: string;
     lunaOpenAIBaseUrl: string;
     lunaOpenAICredentialRef: string;
+    configuredJevModel?: JevModelRef | null;
 }
 /** A saved connection identity used to associate asynchronous Remote results. */
 export interface JevConnectionIdentity {
@@ -79,9 +92,11 @@ export interface JevConnectionIdentity {
     model: string;
     credentialRef: string;
     timeoutMs: number;
+    /** DSH provider id for a configured classifier; absent on legacy/manual connections. */
+    configuredProvider?: string;
 }
 /** Resolve the explicitly selected protocol; custom URLs do not change its identity. */
-export declare function resolveConnectionIdentity(values: JevConfigValues, id?: JevConnectionId): JevConnectionIdentity;
+export declare function resolveConnectionIdentity(values: JevConfigValues, id?: JevConnectionId, configured?: JevConnectionIdentity): JevConnectionIdentity;
 export interface JevUsage {
     inputTokens?: number;
     outputTokens?: number;
@@ -98,6 +113,8 @@ export interface JevNetworkRecord {
     httpStatus?: number;
     rawResponseText?: string;
     rawResponse?: Json;
+    /** Normalized pi-ai result for a configured classifier; the original HTTP body remains above. */
+    classifierResult?: Json;
     returnedModel?: string;
     requestId?: string;
     usage?: JevUsage;

@@ -40,6 +40,7 @@ The root agent maintains the authoritative three files in the primary checkout a
 | implemented | feature | [jev-luna-decision-backend](implemented/feature/jev-luna-decision-backend/decision.md) | [PR #11](https://github.com/luobosibing2/dsh-jev-plugin/pull/11) |
 | implemented | feature | [jev-native-spill-budget](implemented/feature/jev-native-spill-budget/decision.md) | [PR #48](https://github.com/luobosibing2/dsh-jev-plugin/pull/48) |
 | implemented | feature | [jev-whole-step-stage-navigation](implemented/feature/jev-whole-step-stage-navigation/decision.md) | [PR #3](https://github.com/luobosibing2/dsh-jev-plugin/pull/3) |
+| implemented | feature | [dsh-022-rc5-jev-models](implemented/feature/dsh-022-rc5-jev-models/decision.md) | Branch `dsh-022-rc5-jev-models`; not yet merged |
 | implemented | testing | [jev-log-admission-case-evaluation](implemented/testing/jev-log-admission-case-evaluation/decision.md) | [PR #5](https://github.com/luobosibing2/dsh-jev-plugin/pull/5) |
 | implemented | testing | [jev-completion-evidence-rerun](implemented/testing/jev-completion-evidence-rerun/decision.md) | [PR #10](https://github.com/luobosibing2/dsh-jev-plugin/pull/10); optional long-trajectory product changes excluded |
 | implemented | testing | [jev-completion-skill-evaluation](implemented/testing/jev-completion-skill-evaluation/decision.md) | [PR #6](https://github.com/luobosibing2/dsh-jev-plugin/pull/6), [PR #7](https://github.com/luobosibing2/dsh-jev-plugin/pull/7) |

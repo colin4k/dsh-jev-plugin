@@ -1,4 +1,4 @@
-import { n as JevError } from "./types-C7tdD45m.js";
+import { n as JevError } from "./types-BIw7Whhy.js";
 import { n as redactToolArguments, t as redactCredentialText } from "./credential-redaction-4wL2a7GG.js";
 import s from "@deepseek-ai/schemastery";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
@@ -322,6 +322,7 @@ const recordSchema = z.object({
 	operationId: z.string().optional(),
 	connectionId: z.enum([
 		"jev",
+		"jev-configured",
 		"luna-openrouter",
 		"luna-openai"
 	]).optional(),
@@ -451,12 +452,13 @@ var StageNavigationManager = class {
 		};
 	}
 	async preparation(signal) {
+		await this.ctx.jev.refreshConfiguredModels?.();
 		for (;;) {
 			signal.throwIfAborted();
 			const connections = this.ctx.jev.stageConnections();
 			const connection = this.ctx.jev.judgmentConnectionIdentity();
 			const identity = this.identity();
-			const refs = [...new Set(connections.map((item) => item.credentialRef))];
+			const refs = [...new Set(connections.map((item) => item.credentialRef).filter(Boolean))];
 			const secrets = [];
 			for (const ref of refs) {
 				let value;

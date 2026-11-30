@@ -101,7 +101,8 @@ for (const version of versions) {
     const home = join(caseRoot, 'home')
     const credentials = join(caseRoot, 'credentials.yaml')
     await writeFile(credentials, 'version: 1\nrefs:\n  JEV_COMPAT_KEY: local-compatibility-fixture\n', { mode: 0o600 })
-    const commandEnv = { ...env, DSH_HOME: home, DSH_AGENTS_HOME: join(caseRoot, 'agents'), JEV_COMPAT_CASE_ROOT: caseRoot, JEV_COMPAT_VERSION: version }
+    // pnpm 11 refuses root installs unless the caller opts in; the rc.5 plugin manager uses that command shape.
+    const commandEnv = { ...env, npm_config_ignore_workspace_root_check: 'true', DSH_HOME: home, DSH_AGENTS_HOME: join(caseRoot, 'agents'), JEV_COMPAT_CASE_ROOT: caseRoot, JEV_COMPAT_VERSION: version }
     await save()
     const cli = runtimeMap[version]
     phase = 'version-check'

@@ -42,6 +42,7 @@ export async function checkCompatibilityBrowser({ url, endpoint, model, timeoutM
       if (request.resourceType() === 'script') fail('importErrors', request.url() + ': ' + request.failure()?.errorText)
     }
     onResponse = response => {
+      if (response.status() >= 400) (result.httpErrors ??= []).push(response.request().resourceType() + ' ' + response.url() + ' HTTP ' + response.status())
       if (response.request().resourceType() === 'script' && response.status() >= 400) fail('importErrors', response.url() + ': HTTP ' + response.status())
     }
     page.on('pageerror', onPageError)

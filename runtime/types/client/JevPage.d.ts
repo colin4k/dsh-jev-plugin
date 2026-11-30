@@ -5,7 +5,7 @@ import type { SupervisionConfigValues } from '../supervision-types.ts';
 import type { SelectionConfigValues } from '../selection-types.ts';
 import type { OutputAdmissionConfigValues } from '../output-admission-types.ts';
 import type { StageNavigationConfigValues } from '../stage-types.ts';
-import type { JevConfigValues, JevConnectionIdentity, JevCredentialStatus, JevFeatureView, JevProbeResult, JevRecordDetail, JevRecordFilter, JevRecordPage } from '../types.ts';
+import type { JevConfiguredModel, JevConfigValues, JevConnectionIdentity, JevCredentialStatus, JevFeatureView, JevProbeResult, JevRecordDetail, JevRecordFilter, JevRecordPage } from '../types.ts';
 export type { JevConfigValues } from '../types.ts';
 /** Browser calls provided by the Jev Remote namespace. */
 export interface JevPageRemote {
@@ -15,6 +15,8 @@ export interface JevPageRemote {
     testConnection(connection: JevConnectionIdentity, signal: AbortSignal): Promise<JevProbeResult>;
     getCredentialStatus(connection: JevConnectionIdentity): Promise<JevCredentialStatus>;
     setCredential(connection: JevConnectionIdentity, value: string): Promise<JevCredentialStatus>;
+    listConfiguredJevModels(): Promise<readonly JevConfiguredModel[]>;
+    getJudgmentConnection(): Promise<JevConnectionIdentity>;
 }
 /** Data and commands injected by the bundle registration. */
 export interface JevPageFace {

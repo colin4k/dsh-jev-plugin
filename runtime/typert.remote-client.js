@@ -13,24 +13,35 @@ let _dsh_jev_plugin_jev_cancelStageAnalysis_result$schema$value
 const _dsh_jev_plugin_jev_cancelStageAnalysis_result$schema = () => (_dsh_jev_plugin_jev_cancelStageAnalysis_result$schema$value ??= z.void())
 let _dsh_jev_plugin_jev_getCredentialStatus_parameter_0$schema$value
 const _dsh_jev_plugin_jev_getCredentialStatus_parameter_0$schema = () => (_dsh_jev_plugin_jev_getCredentialStatus_parameter_0$schema$value ??= z.object({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }))
 let _dsh_jev_plugin_jev_getCredentialStatus_result$schema$value
 const _dsh_jev_plugin_jev_getCredentialStatus_result$schema = () => (_dsh_jev_plugin_jev_getCredentialStatus_result$schema$value ??= z.object({
   'connection': z.object({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }),
   'configured': z.boolean(),
   'writable': z.boolean(),
   'source': z.union([z.undefined(), z.string()]).optional(),
+}))
+let _dsh_jev_plugin_jev_getJudgmentConnection_result$schema$value
+const _dsh_jev_plugin_jev_getJudgmentConnection_result$schema = () => (_dsh_jev_plugin_jev_getJudgmentConnection_result$schema$value ??= z.object({
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'baseUrl': z.string(),
+  'model': z.string(),
+  'credentialRef': z.string(),
+  'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }))
 let _dsh_jev_plugin_jev_getRecord_parameter_0$schema$value
 const _dsh_jev_plugin_jev_getRecord_parameter_0$schema = () => (_dsh_jev_plugin_jev_getRecord_parameter_0$schema$value ??= z.string())
@@ -51,7 +62,7 @@ const _dsh_jev_plugin_jev_getRecord_result$schema = () => (_dsh_jev_plugin_jev_g
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
-  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
+  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
 }),
   'request': z.object({
   'state': z.union([z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonRemoteCodec$schema())).readonly()]),
@@ -126,6 +137,7 @@ const _dsh_jev_plugin_jev_getRecord_result$schema = () => (_dsh_jev_plugin_jev_g
   'httpStatus': z.union([z.undefined(), z.number()]).optional(),
   'rawResponseText': z.union([z.undefined(), z.string()]).optional(),
   'rawResponse': z.union([z.undefined(), z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonRemoteCodec$schema())).readonly()]).optional(),
+  'classifierResult': z.union([z.undefined(), z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonRemoteCodec$schema())), z.record(z.string(), z.lazy(() => JsonRemoteCodec$schema())).readonly()]).optional().describe('Normalized pi-ai result for a configured classifier; the original HTTP body remains above.'),
   'returnedModel': z.union([z.undefined(), z.string()]).optional(),
   'requestId': z.union([z.undefined(), z.string()]).optional(),
   'usage': z.union([z.undefined(), z.object({
@@ -226,7 +238,7 @@ const _dsh_jev_plugin_jev_getStageAnalysisRecord_result$schema = () => (_dsh_jev
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
-  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
+  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
 })]).optional(),
   'networkRecords': z.union([z.undefined(), z.array(z.object({
   'id': z.string(),
@@ -239,6 +251,7 @@ const _dsh_jev_plugin_jev_getStageAnalysisRecord_result$schema = () => (_dsh_jev
   'httpStatus': z.union([z.undefined(), z.number()]).optional(),
   'rawResponseText': z.union([z.undefined(), z.string()]).optional(),
   'rawResponse': z.union([z.undefined(), z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonRemoteCodec$schema2())).readonly()]).optional(),
+  'classifierResult': z.union([z.undefined(), z.literal(null), z.string(), z.number(), z.literal(false), z.literal(true), z.array(z.lazy(() => JsonRemoteCodec$schema2())), z.record(z.string(), z.lazy(() => JsonRemoteCodec$schema2())).readonly()]).optional().describe('Normalized pi-ai result for a configured classifier; the original HTTP body remains above.'),
   'returnedModel': z.union([z.undefined(), z.string()]).optional(),
   'requestId': z.union([z.undefined(), z.string()]).optional(),
   'usage': z.union([z.undefined(), z.object({
@@ -261,7 +274,7 @@ const _dsh_jev_plugin_jev_getStageAnalysisRecord_result$schema = () => (_dsh_jev
   'probabilities': z.union([z.undefined(), z.record(z.string(), z.number())]).optional(),
   'model': z.union([z.undefined(), z.string()]).optional(),
   'configuredModel': z.union([z.undefined(), z.string()]).optional(),
-  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
+  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
   'recordId': z.union([z.undefined(), z.string()]).optional(),
   'operationId': z.union([z.undefined(), z.string()]).optional(),
   'failure': z.union([z.undefined(), z.object({
@@ -277,7 +290,7 @@ const _dsh_jev_plugin_jev_getStageAnalysisRecord_result$schema = () => (_dsh_jev
   'probabilities': z.union([z.undefined(), z.record(z.string(), z.number())]).optional(),
   'model': z.union([z.undefined(), z.string()]).optional(),
   'configuredModel': z.union([z.undefined(), z.string()]).optional(),
-  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
+  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
   'updatedAt': z.union([z.undefined(), z.string()]).optional(),
 })]).optional().describe('The preceding valid judgment stays inspectable while a newer attempt is pending or failed.'),
 })]))
@@ -536,7 +549,7 @@ const _dsh_jev_plugin_jev_getStageNavigation_result$schema = () => (_dsh_jev_plu
   'probabilities': z.union([z.undefined(), z.record(z.string(), z.number())]).optional(),
   'model': z.union([z.undefined(), z.string()]).optional(),
   'configuredModel': z.union([z.undefined(), z.string()]).optional(),
-  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
+  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
   'recordId': z.union([z.undefined(), z.string()]).optional(),
   'operationId': z.union([z.undefined(), z.string()]).optional(),
   'failure': z.union([z.undefined(), z.object({
@@ -552,7 +565,7 @@ const _dsh_jev_plugin_jev_getStageNavigation_result$schema = () => (_dsh_jev_plu
   'probabilities': z.union([z.undefined(), z.record(z.string(), z.number())]).optional(),
   'model': z.union([z.undefined(), z.string()]).optional(),
   'configuredModel': z.union([z.undefined(), z.string()]).optional(),
-  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
+  'connectionId': z.union([z.undefined(), z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]).optional(),
   'updatedAt': z.union([z.undefined(), z.string()]).optional(),
 })]).optional().describe('The preceding valid judgment stays inspectable while a newer attempt is pending or failed.'),
 }),
@@ -572,6 +585,14 @@ const _dsh_jev_plugin_jev_getStageNavigation_result$schema = () => (_dsh_jev_plu
 })]).optional(),
 })]).optional(),
 }))
+let _dsh_jev_plugin_jev_listConfiguredJevModels_result$schema$value
+const _dsh_jev_plugin_jev_listConfiguredJevModels_result$schema = () => (_dsh_jev_plugin_jev_listConfiguredJevModels_result$schema$value ??= z.array(z.object({
+  'provider': z.string(),
+  'model': z.string(),
+  'name': z.string(),
+  'providerName': z.string(),
+  'baseUrl': z.string(),
+})))
 let _dsh_jev_plugin_jev_listFeatures_result$schema$value
 const _dsh_jev_plugin_jev_listFeatures_result$schema = () => (_dsh_jev_plugin_jev_listFeatures_result$schema$value ??= z.array(z.object({
   'enabled': z.boolean(),
@@ -605,22 +626,24 @@ const _dsh_jev_plugin_jev_listRecords_result$schema = () => (_dsh_jev_plugin_jev
 }))
 let _dsh_jev_plugin_jev_setCredential_parameter_0$schema$value
 const _dsh_jev_plugin_jev_setCredential_parameter_0$schema = () => (_dsh_jev_plugin_jev_setCredential_parameter_0$schema$value ??= z.object({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }))
 let _dsh_jev_plugin_jev_setCredential_parameter_1$schema$value
 const _dsh_jev_plugin_jev_setCredential_parameter_1$schema = () => (_dsh_jev_plugin_jev_setCredential_parameter_1$schema$value ??= z.string())
 let _dsh_jev_plugin_jev_setCredential_result$schema$value
 const _dsh_jev_plugin_jev_setCredential_result$schema = () => (_dsh_jev_plugin_jev_setCredential_result$schema$value ??= z.object({
   'connection': z.object({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }),
   'configured': z.boolean(),
   'writable': z.boolean(),
@@ -653,20 +676,22 @@ const _dsh_jev_plugin_jev_startStageAnalysis_result$schema = () => (_dsh_jev_plu
 }))
 let _dsh_jev_plugin_jev_testConnection_parameter_0$schema$value
 const _dsh_jev_plugin_jev_testConnection_parameter_0$schema = () => (_dsh_jev_plugin_jev_testConnection_parameter_0$schema$value ??= z.object({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }))
 let _dsh_jev_plugin_jev_testConnection_result$schema$value
 const _dsh_jev_plugin_jev_testConnection_result$schema = () => (_dsh_jev_plugin_jev_testConnection_result$schema$value ??= z.object({
   'connection': z.object({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }),
   'ok': z.boolean(),
   'latencyMs': z.number(),
@@ -680,11 +705,12 @@ let _dsh_jev_plugin_jev_cancelStageAnalysis_parameter_0_strict$schema$value
 const _dsh_jev_plugin_jev_cancelStageAnalysis_parameter_0_strict$schema = () => (_dsh_jev_plugin_jev_cancelStageAnalysis_parameter_0_strict$schema$value ??= z.string())
 let _dsh_jev_plugin_jev_getCredentialStatus_parameter_0_strict$schema$value
 const _dsh_jev_plugin_jev_getCredentialStatus_parameter_0_strict$schema = () => (_dsh_jev_plugin_jev_getCredentialStatus_parameter_0_strict$schema$value ??= z.strictObject({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }))
 let _dsh_jev_plugin_jev_getRecord_parameter_0_strict$schema$value
 const _dsh_jev_plugin_jev_getRecord_parameter_0_strict$schema = () => (_dsh_jev_plugin_jev_getRecord_parameter_0_strict$schema$value ??= z.string())
@@ -706,11 +732,12 @@ const _dsh_jev_plugin_jev_listRecords_parameter_0_strict$schema = () => (_dsh_je
 }))
 let _dsh_jev_plugin_jev_setCredential_parameter_0_strict$schema$value
 const _dsh_jev_plugin_jev_setCredential_parameter_0_strict$schema = () => (_dsh_jev_plugin_jev_setCredential_parameter_0_strict$schema$value ??= z.strictObject({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }))
 let _dsh_jev_plugin_jev_setCredential_parameter_1_strict$schema$value
 const _dsh_jev_plugin_jev_setCredential_parameter_1_strict$schema = () => (_dsh_jev_plugin_jev_setCredential_parameter_1_strict$schema$value ??= z.string())
@@ -727,11 +754,12 @@ const _dsh_jev_plugin_jev_startStageAnalysis_parameter_0_strict$schema = () => (
 }))
 let _dsh_jev_plugin_jev_testConnection_parameter_0_strict$schema$value
 const _dsh_jev_plugin_jev_testConnection_parameter_0_strict$schema = () => (_dsh_jev_plugin_jev_testConnection_parameter_0_strict$schema$value ??= z.strictObject({
-  'connectionId': z.union([z.literal("jev"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
+  'connectionId': z.union([z.literal("jev"), z.literal("jev-configured"), z.literal("luna-openrouter"), z.literal("luna-openai")]),
   'baseUrl': z.string(),
   'model': z.string(),
   'credentialRef': z.string(),
   'timeoutMs': z.number(),
+  'configuredProvider': z.union([z.undefined(), z.string()]).optional().describe('DSH provider id for a configured classifier; absent on legacy/manual connections.'),
 }))
 
 export const TYPERT_REMOTE = createTypertRemoteInfo({
@@ -765,7 +793,7 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         create: _dsh_jev_plugin_jev_cancelStageAnalysis_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":222,"column":3},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":245,"column":3},
     },
     'jev/getCredentialStatus': {
       service: 'jev',
@@ -779,13 +807,13 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
             mode: 'strict',
             typeSymbol: '@dsh-jev/plugin/types#JevConnectionIdentity',
             create: _dsh_jev_plugin_jev_getCredentialStatus_parameter_0$schema,
-            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},
+            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
             typeSymbol: '@dsh-jev/plugin/types#JevConnectionIdentity',
             create: _dsh_jev_plugin_jev_getCredentialStatus_parameter_0_strict$schema,
-            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":false},
+            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":false},
           },
         },
       ],
@@ -793,9 +821,23 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         mode: 'strict',
         typeSymbol: '@dsh-jev/plugin/types#JevCredentialStatus',
         create: _dsh_jev_plugin_jev_getCredentialStatus_result$schema,
-        jsonSchema: {"type":"object","properties":{"connection":{"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},"configured":{"type":"boolean"},"writable":{"type":"boolean"},"source":{"type":"string"}},"required":["connection","configured","writable"],"additionalProperties":true},
+        jsonSchema: {"type":"object","properties":{"connection":{"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},"configured":{"type":"boolean"},"writable":{"type":"boolean"},"source":{"type":"string"}},"required":["connection","configured","writable"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":232,"column":9},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":291,"column":9},
+    },
+    'jev/getJudgmentConnection': {
+      service: 'jev',
+      description: 'Return the current identity after refreshing configured provider settings.',
+      invocation: { kind: 'direct' },
+      parameters: [
+      ],
+      result: {
+        mode: 'strict',
+        typeSymbol: '@dsh-jev/plugin/types#JevConnectionIdentity',
+        create: _dsh_jev_plugin_jev_getJudgmentConnection_result$schema,
+        jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},
+      },
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":284,"column":9},
     },
     'jev/getRecord': {
       service: 'jev',
@@ -825,7 +867,7 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         create: _dsh_jev_plugin_jev_getRecord_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":194,"column":9},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":217,"column":9},
     },
     'jev/getStageAnalysisRecord': {
       service: 'jev',
@@ -888,7 +930,7 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         create: _dsh_jev_plugin_jev_getStageAnalysisRecord_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":226,"column":3},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":249,"column":3},
     },
     'jev/getStageNavigation': {
       service: 'jev',
@@ -919,7 +961,21 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         create: _dsh_jev_plugin_jev_getStageNavigation_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported undefined value',
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":210,"column":3},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":233,"column":3},
+    },
+    'jev/listConfiguredJevModels': {
+      service: 'jev',
+      description: 'List configured classifier options without credentials or request headers.',
+      invocation: { kind: 'direct' },
+      parameters: [
+      ],
+      result: {
+        mode: 'strict',
+        typeSymbol: '@dsh-jev/plugin#jev/listConfiguredJevModels:result',
+        create: _dsh_jev_plugin_jev_listConfiguredJevModels_result$schema,
+        jsonSchema: {"type":"array","items":{"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"name":{"type":"string"},"providerName":{"type":"string"},"baseUrl":{"type":"string"}},"required":["provider","model","name","providerName","baseUrl"],"additionalProperties":true}},
+      },
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":277,"column":9},
     },
     'jev/listFeatures': {
       service: 'jev',
@@ -933,7 +989,7 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         create: _dsh_jev_plugin_jev_listFeatures_result$schema,
         jsonSchema: {"type":"array","items":{"type":"object","properties":{"enabled":{"type":"boolean"},"id":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"settingsDescription":{"type":"string"}},"required":["enabled","id","name","description"],"additionalProperties":true}},
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":178,"column":9},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":201,"column":9},
     },
     'jev/listRecords': {
       service: 'jev',
@@ -963,7 +1019,7 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         create: _dsh_jev_plugin_jev_listRecords_result$schema,
         jsonSchema: {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"featureId":{"type":"string"},"sessionId":{"type":"string"},"status":{"type":"string","enum":["pending","waiting","succeeded","failed","cancelled","interrupted"]},"startedAt":{"type":"string"},"updatedAt":{"type":"string"},"attempts":{"type":"number"},"actionStatus":{"type":"string","enum":["cancelled","unconfirmed","not-adopted","executed","execution-failed","observed"]},"diagnostic":{"type":"boolean"}},"required":["id","featureId","status","startedAt","updatedAt","attempts","diagnostic"],"additionalProperties":true}},"nextCursor":{"type":"string"}},"required":["items"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":185,"column":9},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":208,"column":9},
     },
     'jev/setCredential': {
       service: 'jev',
@@ -977,13 +1033,13 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
             mode: 'strict',
             typeSymbol: '@dsh-jev/plugin/types#JevConnectionIdentity',
             create: _dsh_jev_plugin_jev_setCredential_parameter_0$schema,
-            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},
+            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
             typeSymbol: '@dsh-jev/plugin/types#JevConnectionIdentity',
             create: _dsh_jev_plugin_jev_setCredential_parameter_0_strict$schema,
-            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":false},
+            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":false},
           },
         },
         {
@@ -1007,9 +1063,9 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         mode: 'strict',
         typeSymbol: '@dsh-jev/plugin/types#JevCredentialStatus',
         create: _dsh_jev_plugin_jev_setCredential_result$schema,
-        jsonSchema: {"type":"object","properties":{"connection":{"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},"configured":{"type":"boolean"},"writable":{"type":"boolean"},"source":{"type":"string"}},"required":["connection","configured","writable"],"additionalProperties":true},
+        jsonSchema: {"type":"object","properties":{"connection":{"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},"configured":{"type":"boolean"},"writable":{"type":"boolean"},"source":{"type":"string"}},"required":["connection","configured","writable"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":240,"column":9},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":305,"column":9},
     },
     'jev/startStageAnalysis': {
       service: 'jev',
@@ -1039,7 +1095,7 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         create: _dsh_jev_plugin_jev_startStageAnalysis_result$schema,
         jsonSchema: {"type":"object","properties":{"id":{"type":"string"},"sessionId":{"type":"string"},"status":{"type":"string","enum":["failed","cancelled","completed","running"]},"total":{"type":"number"},"completed":{"type":"number"},"failed":{"type":"number"},"cancelled":{"type":"number"},"failure":{"type":"object","properties":{"code":{"type":"string"},"message":{"type":"string"}},"required":["code","message"],"additionalProperties":true}},"required":["id","sessionId","status","total","completed","failed","cancelled"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":216,"column":3},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":239,"column":3},
     },
     'jev/testConnection': {
       service: 'jev',
@@ -1053,13 +1109,13 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
             mode: 'strict',
             typeSymbol: '@dsh-jev/plugin/types#JevConnectionIdentity',
             create: _dsh_jev_plugin_jev_testConnection_parameter_0$schema,
-            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},
+            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
             typeSymbol: '@dsh-jev/plugin/types#JevConnectionIdentity',
             create: _dsh_jev_plugin_jev_testConnection_parameter_0_strict$schema,
-            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":false},
+            jsonSchema: {"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":false},
           },
         },
       ],
@@ -1068,9 +1124,9 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
         mode: 'strict',
         typeSymbol: '@dsh-jev/plugin/types#JevProbeResult',
         create: _dsh_jev_plugin_jev_testConnection_result$schema,
-        jsonSchema: {"type":"object","properties":{"connection":{"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},"ok":{"type":"boolean"},"latencyMs":{"type":"number"},"recordId":{"type":"string"},"failure":{"type":"object","properties":{"code":{"type":"string"},"message":{"type":"string"}},"required":["code","message"],"additionalProperties":true}},"required":["connection","ok","latencyMs","recordId"],"additionalProperties":true},
+        jsonSchema: {"type":"object","properties":{"connection":{"type":"object","properties":{"connectionId":{"type":"string","enum":["jev","jev-configured","luna-openrouter","luna-openai"]},"baseUrl":{"type":"string"},"model":{"type":"string"},"credentialRef":{"type":"string"},"timeoutMs":{"type":"number"},"configuredProvider":{"type":"string","description":"DSH provider id for a configured classifier; absent on legacy/manual connections."}},"required":["connectionId","baseUrl","model","credentialRef","timeoutMs"],"additionalProperties":true},"ok":{"type":"boolean"},"latencyMs":{"type":"number"},"recordId":{"type":"string"},"failure":{"type":"object","properties":{"code":{"type":"string"},"message":{"type":"string"}},"required":["code","message"],"additionalProperties":true}},"required":["connection","ok","latencyMs","recordId"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/jev/src/index.ts","line":250,"column":9},
+      sourceLocation: {"file":"packages/jev/src/index.ts","line":317,"column":9},
     },
   },
 }, z)

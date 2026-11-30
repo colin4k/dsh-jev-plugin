@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-30",
+  "environment": {
+    "platform": "darwin",
+    "node": "24.21.0",
+    "pnpm": "11.7.0",
+    "chromium": "156.0.8078.4"
+  },
+  "pluginBase": "a80edfa1bfe9c4e32950576a11117869c26ffd3d",
+  "developmentVersion": "0.2.2-rc.5",
+  "cordis": "4.1.0",
+  "loader": "1.1.0",
+  "piAi": "1.4.0",
+  "formalPackage": true,
+  "realModelCalls": 0,
+  "localChecks": {
+    "install": true,
+    "typecheck": true,
+    "testFiles": 35,
+    "testsPassed": 514
+  },
+  "configuredModels": {
+    "configField": "configuredJevModel",
+    "connectionId": "jev-configured",
+    "catalogSource": "llm-pi-ai providers",
+    "classifyApi": "@earendil-works/pi-ai builtin classifier models",
+    "credentialResolution": "dsh-credentials via apiKeyEnv"
+  },
+  "versions": [
+    {
+      "version": "0.2.2-rc.5",
+      "officialCliVersion": "0.2.2-rc.5",
+      "passed": true,
+      "package": {
+        "name": "@dsh-jev/plugin",
+        "version": "0.1.0",
+        "sha256": "d67267e862aec9f8ddce19d7f2c258275ae181e3014686cbab4dc8d56caf6c7e"
+      },
+      "installExitCode": 0,
+      "hostPassed": true,
+      "activeHostComponents": 9,
+      "caseLabels": [
+        "session-a",
+        "session-b",
+        "native-cwd-switch",
+        "native-goal",
+        "shared-reports",
+        "skill-no-relevant"
+      ],
+      "webPassed": true,
+      "featureSwitches": 12,
+      "settingsVisible": true,
+      "recordsVisible": true,
+      "classifiedStepsVisible": 10,
+      "returnedToChat": true,
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "importErrors": 0
+    }
+  ]
+}

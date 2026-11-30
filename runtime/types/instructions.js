@@ -8,6 +8,7 @@ import { Config as InstructionConfig, loadBaselineInstructions } from '@deepseek
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import s from '@deepseek-ai/schemastery';
 import { JevError } from "./index.js";
+import { rootAgents } from "./root-agents.js";
 export const Config = s.object({
     maxEvidenceChars: s.number().step(1).min(1000).max(100000).default(24000),
     maxSources: s.number().step(1).min(1).max(100).default(64),
@@ -17,7 +18,7 @@ const FEATURE = 'instruction-guidance';
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const textOf = (message) => message.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
 function root(ctx, agent) {
-    return agent !== undefined && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+    return agent !== undefined && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
 }
 function operation(ctx, exec, limit) {
     const directory = ctx.get('workingDirectory');
@@ -199,7 +200,7 @@ async function evidence(ctx, exec, config, pending = []) {
         if (message.source.kind === 'user')
             add('user-message:' + message.id, textOf(message), 'direct-user', 'current session; later explicit amendments take precedence');
         // Host-produced instruction sources are authority only when they explicitly declare that form.
-        else if ('form' in message.source && message.source.form === 'instructions' && message.source.kind !== 'agent-instructions') {
+        else if ('form' in message.source && message.source.form === 'instructions') {
             add('host-message:' + message.id, textOf(message), 'host', message.source.kind);
         }
     }
@@ -209,7 +210,8 @@ async function evidence(ctx, exec, config, pending = []) {
     const scopeChain = scopeChainOf(scopeOf(agent.ctx));
     const candidates = new Set([
         ...agent.ctx.registry.get(hostInstructions)?.fibers ?? [],
-        ...[...loader.entries()].filter(entry => entry.options.name === '@deepseek-ai/dsh-agent-instructions')
+        ...[...loader.entries()]
+            .filter(entry => entry.options.name === hostInstructions.name || entry.options.name === '@deepseek-ai/dsh-agent-instructions')
             .flatMap(entry => entry.fiber === undefined ? [] : [entry.fiber]),
     ]);
     const fibers = [...candidates].filter(fiber => {
@@ -305,7 +307,7 @@ export function apply(ctx, config) {
         discard(agent); });
     ctx.on('session/event', (session, event) => {
         if (event.type === 'turn/end')
-            for (const agent of ctx.agents.roots())
+            for (const agent of rootAgents(ctx.agents))
                 if (agent.session === session)
                     discard(agent);
     });

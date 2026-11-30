@@ -135,7 +135,7 @@ async function fixture(steps: Step[], replies: Reply[], options: { enabled?: boo
   await ctx.plugin(AgentLoop, { agents: [] })
   ctx.storage.backend.register('json', new JsonStorageBackend(join(root, 'storage')))
   ctx.provide('storageDomain', new DomainFacility(ctx, { backend: 'json' }))
-  ctx.provide('profileContext', { dir: join(root, 'profile') } as never)
+  ctx.provide('profileContext', { dir: join(root, 'profile'), name: 'fixture', installAnchor: join(root, 'profile', 'cordis.yml') } as never)
   ctx.provide('settings', { configure: () => () => {} } as never)
   ctx.provide('credentials', { resolve: async () => ({ value: 'localhost-fixture', source: 'fixture' }) } as never)
   const jevFiber = await ctx.plugin(JevService, { baseUrl: `http://127.0.0.1:${address.port}/v1/systemone`, model: 'fixture-judge', credentialRef: 'JEV_FIXTURE', timeoutMs: 10_000,
@@ -406,7 +406,7 @@ it('hands a still askable request to the human when the feature is disabled duri
   h.ctx.on('approval/request', () => { human++; return Promise.resolve<ApprovalOutcome>('rejected') })
   const pending = h.send()
   await entered.promise
-  updateVolatile(h.jevFiber.config.features as Volatile<Record<string, boolean>>, createVolatile({ 'workspace-approval': false }))
+  updateVolatile(h.jevFiber.effectiveConfig.features as Volatile<Record<string, boolean>>, createVolatile({ 'workspace-approval': false }))
   release.resolve()
   await pending
   expect(human).toBe(1)

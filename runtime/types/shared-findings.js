@@ -5,6 +5,7 @@ import { createUserMessage, MessageId } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { foldSubagentDescriptor } from '@deepseek-ai/dsh-subagent';
 import { findingId, SharedFindingsStore } from "./shared-findings-store.js";
+import { rootAgents } from "./root-agents.js";
 export const name = 'jev-shared-findings';
 export const inject = ['jev', 'agents', 'subagents', 'storageDomain', 'profileContext', 'settings'];
 /** Maximum serialized judgment input; oversized originals remain stored and require manual resolution. */
@@ -22,7 +23,7 @@ function rootOf(ctx, agent) {
     const visited = new Set();
     while (current !== undefined && !visited.has(current.id)) {
         visited.add(current.id);
-        if (ctx.agents.roots().includes(current))
+        if (rootAgents(ctx.agents).includes(current))
             return current;
         const parent = current.session.header.parentSession;
         current = parent === undefined ? undefined : ctx.agents.get(parent);
@@ -89,7 +90,7 @@ export async function apply(ctx, config) {
     ctx.effect(() => ctx.jev.registerFeature({ id: FEATURE, name: 'Shared finding corrections',
         description: 'Compare already shared reports and messages; correct actual recipients and ask the root to verify unresolved conflicts.' }));
     ctx.effect(() => ctx.settings.configure({ auto: false }, ctx.fiber), 'jev-shared-findings.settings');
-    function isRootLive(root) { return ctx.agents.get(root.id) === root && ctx.agents.roots().includes(root); }
+    function isRootLive(root) { return ctx.agents.get(root.id) === root && rootAgents(ctx.agents).includes(root); }
     function enqueue(rootId, work) {
         const previous = rootQueues.get(rootId) ?? Promise.resolve();
         const next = previous.catch(() => { }).then(work);

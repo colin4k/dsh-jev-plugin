@@ -9,6 +9,7 @@ import type { JevRequest } from './types.ts'
 import { JevError, type JevJudgeResult } from './index.ts'
 import { routingContextProjection, selectRoutingContext, type RoutingActivity, type RoutingContextState } from './interjection-context.ts'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
+import { rootAgents } from './root-agents.ts'
 
 /** Bounded recorded context; a larger current message cannot be classified without a human retry. */
 export interface Config { contextChars: number; messageChars: number }
@@ -83,7 +84,7 @@ export function apply(ctx: Context, config: Config): void {
   const background = new Set<Promise<void>>()
   let projection: Promise<ProjectionHandle<RoutingContextState>> | undefined
   let stopping = false
-  const live = (agent: Agent) => ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent)
+  const live = (agent: Agent) => ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent)
   const pending = (state: State, id: UserMessage['id']) => [...state.agent.inbox.nextStep, ...state.agent.inbox.nextTurn].find(message => message.id === id)
   function mutate<T>(state: State, callback: () => T): T { state.internal++; try { return callback() } finally { state.internal-- } }
   function movePending(state: State, message: UserMessage, target: InboxTarget): void {
@@ -324,12 +325,12 @@ export function apply(ctx: Context, config: Config): void {
   })
   ctx.on('agent/disposed', ({ agent }) => { const state = states.get(agent); if (state !== undefined) for (const entry of state.entries.values()) entry.controller.abort(); states.delete(agent) })
   ctx.effect(() => ctx.jev.onFeatureStateChange(features => {
-    for (const agent of ctx.agents.roots()) {
+    for (const agent of rootAgents(ctx.agents)) {
       const state = initialize(agent)
       if (state.enabled !== (features[FEATURE] === true) || state.markerFailed) mode(state, features[FEATURE] === true, agent.status === 'running')
     }
   }))
-  for (const agent of ctx.agents.roots()) initialize(agent)
+  for (const agent of rootAgents(ctx.agents)) initialize(agent)
 
   ctx.on('agent/inbox/inserted', ({ agent, message }) => {
     if (!live(agent) || message.source.kind !== 'user') return

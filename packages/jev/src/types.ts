@@ -18,7 +18,21 @@ export interface JevResponse { answers: readonly JevAnswer[] }
 
 export type JevJudgmentModel = 'jev' | 'luna'
 export type JevLunaApi = 'openrouter' | 'openai'
-export type JevConnectionId = 'jev' | 'luna-openrouter' | 'luna-openai'
+export type JevConnectionId = 'jev' | 'jev-configured' | 'luna-openrouter' | 'luna-openai'
+
+/** Stable reference to a model already configured in DSH; never contains credentials. */
+export type JevModelRef = { provider: string; model: string }
+
+/** Non-secret model option shown in the Jev settings page. */
+export type JevConfiguredModel = JevModelRef & {
+  name: string
+  providerName: string
+  baseUrl: string
+}
+
+export function isJevConnectionId(id: JevConnectionId): boolean {
+  return id === 'jev' || id === 'jev-configured'
+}
 
 /** Profile settings contain credential references, never authentication values. */
 export interface JevConfigValues {
@@ -33,6 +47,7 @@ export interface JevConfigValues {
   lunaOpenRouterCredentialRef: string
   lunaOpenAIBaseUrl: string
   lunaOpenAICredentialRef: string
+  configuredJevModel?: JevModelRef | null
 }
 
 /** A saved connection identity used to associate asynchronous Remote results. */
@@ -42,23 +57,30 @@ export interface JevConnectionIdentity {
   model: string
   credentialRef: string
   timeoutMs: number
+  /** DSH provider id for a configured classifier; absent on legacy/manual connections. */
+  configuredProvider?: string
 }
 
 /** Resolve the explicitly selected protocol; custom URLs do not change its identity. */
-export function resolveConnectionIdentity(values: JevConfigValues, id?: JevConnectionId): JevConnectionIdentity {
-  const connectionId = id ?? (values.judgmentModel === 'luna' ? `luna-${values.lunaApi}` : 'jev')
-  const baseUrl = connectionId === 'jev' ? values.baseUrl
-    : connectionId === 'luna-openrouter' ? values.lunaOpenRouterBaseUrl : values.lunaOpenAIBaseUrl
+export function resolveConnectionIdentity(values: JevConfigValues, id?: JevConnectionId, configured?: JevConnectionIdentity): JevConnectionIdentity {
+  const connectionId = id ?? (values.judgmentModel === 'luna' ? `luna-${values.lunaApi}`
+    : values.configuredJevModel === null || values.configuredJevModel === undefined ? 'jev' : 'jev-configured')
+  const baseUrl = connectionId === 'jev-configured' ? configured?.baseUrl ?? ''
+    : connectionId === 'jev' ? values.baseUrl
+      : connectionId === 'luna-openrouter' ? values.lunaOpenRouterBaseUrl : values.lunaOpenAIBaseUrl
   let safeUrl = ''
   try {
     const url = new URL(baseUrl.trim())
     if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && !url.search && !url.hash) safeUrl = url.toString()
   } catch { /* An unconfigured address has no dispatchable URL. */ }
   return { connectionId, baseUrl: safeUrl,
-    model: connectionId === 'jev' ? values.model.trim() : connectionId === 'luna-openrouter' ? 'openai/gpt-6-luna-decisions' : 'gpt-6-luna',
-    credentialRef: (connectionId === 'jev' ? values.credentialRef
-      : connectionId === 'luna-openrouter' ? values.lunaOpenRouterCredentialRef : values.lunaOpenAICredentialRef).trim(),
-    timeoutMs: values.timeoutMs }
+    model: connectionId === 'jev-configured' ? configured?.model ?? values.configuredJevModel?.model.trim() ?? ''
+      : connectionId === 'jev' ? values.model.trim() : connectionId === 'luna-openrouter' ? 'openai/gpt-6-luna-decisions' : 'gpt-6-luna',
+    credentialRef: (connectionId === 'jev-configured' ? configured?.credentialRef ?? ''
+      : connectionId === 'jev' ? values.credentialRef
+        : connectionId === 'luna-openrouter' ? values.lunaOpenRouterCredentialRef : values.lunaOpenAICredentialRef).trim(),
+    timeoutMs: values.timeoutMs,
+    ...connectionId === 'jev-configured' ? { configuredProvider: configured?.configuredProvider ?? values.configuredJevModel?.provider.trim() ?? '' } : {} }
 }
 
 export interface JevUsage { inputTokens?: number; outputTokens?: number }
@@ -75,6 +97,8 @@ export interface JevNetworkRecord {
   httpStatus?: number
   rawResponseText?: string
   rawResponse?: Json
+  /** Normalized pi-ai result for a configured classifier; the original HTTP body remains above. */
+  classifierResult?: Json
   returnedModel?: string
   requestId?: string
   usage?: JevUsage

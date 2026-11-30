@@ -14,6 +14,8 @@ import type { StageNavigationConfigValues } from '../src/stage-types.ts'
 import { resolveConnectionIdentity, type JevCredentialStatus, type JevProbeResult, type JevRecordDetail, type JevRecordSummary } from '../src/types.ts'
 import { clientConfig } from './client-fixtures.ts'
 
+let activeForm: ConfigForm<JevConfigValues> | undefined
+
 // The published primitive barrel imports optional DSH libraries that the Host
 // module table supplies at runtime. These narrow atoms keep component tests
 // focused on Jev's state and accessibility wiring.
@@ -24,7 +26,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   Switch: ({ checked, onChange, label, disabled }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) => <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => { onChange(!checked) }} />,
 }))
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); activeForm = undefined; vi.restoreAllMocks() })
 
 function formStub(accept = true, initial = clientConfig()) {
   let snapshot: ConfigFormSnapshot<JevConfigValues> = {
@@ -127,10 +129,13 @@ function remoteStub(): JevPageRemote {
     testConnection: vi.fn(async connection => ({ connection, ok: true, latencyMs: 18, recordId: 'probe-1' })),
     getCredentialStatus: vi.fn(async connection => ({ connection, configured: true, writable: true, source: 'file' })),
     setCredential: vi.fn(async connection => ({ connection, configured: true, writable: true, source: 'file' })),
+    listConfiguredJevModels: vi.fn(async () => []),
+    getJudgmentConnection: vi.fn(async () => resolveConnectionIdentity(activeForm?.getSnapshot().value ?? clientConfig())),
   }
 }
 
 function renderPage(form: ConfigForm<JevConfigValues>, jev: JevPageRemote, selectionForm?: ConfigForm<SelectionConfigValues>, notifySuccess: (message: string) => void = () => {}) {
+  activeForm = form
   return render(<JevPage view="page" form={form} selectionForm={selectionForm} jev={jev} notifySuccess={notifySuccess} t={(key: JevLocaleKey) => en[key]} />)
 }
 
@@ -177,7 +182,7 @@ describe('Jev bundle page', () => {
     const jev = remoteStub()
     renderPage(form, jev)
     expect(await screen.findByText(en.noFeatures)).toBeTruthy()
-    expect(screen.getByText(new RegExp(en.configured))).toBeTruthy()
+    expect(screen.getByText(`${en.apiKey} · ${en.configured}`)).toBeTruthy()
     expect(screen.queryByDisplayValue('saved-secret')).toBeNull()
 
     fireEvent.change(screen.getByLabelText(new RegExp(en.apiKey)), { target: { value: 'new-secret' } })
@@ -188,6 +193,37 @@ describe('Jev bundle page', () => {
     fireEvent.click(screen.getByRole('button', { name: en.testConnection }))
     await waitFor(() => { expect(jev.testConnection).toHaveBeenCalledTimes(1) })
     expect(await screen.findByText(new RegExp(en.testSucceeded))).toBeTruthy()
+  })
+
+  it('selects a configured DSH Jev model without exposing its credential', async () => {
+    const { form, mutate } = formStub()
+    const jev = remoteStub()
+    const models = [
+      { provider: 'opencodego', model: 'jev-1.14', name: 'Jev 1.14', providerName: 'OpenCode Go', baseUrl: 'https://opencode.ai/zen/go/v1' },
+      { provider: 'opencode', model: 'jev-1.13', name: 'Jev 1.13', providerName: 'OpenCode', baseUrl: 'https://opencode.ai/inference/v1' },
+    ]
+    jev.listConfiguredJevModels = vi.fn(async () => models)
+    jev.getJudgmentConnection = vi.fn(async () => {
+      const value = form.getSnapshot().value!
+      const ref = value.configuredJevModel
+      return { ...resolveConnectionIdentity(value), configuredProvider: ref?.provider }
+    })
+    renderPage(form, jev)
+    const source = await screen.findByLabelText(en.configuredJevModel)
+
+    fireEvent.change(source, { target: { value: 'configured' } })
+    expect((screen.getByLabelText(en.model) as HTMLSelectElement).value).toBe('opencodego\0jev-1.14')
+    expect((screen.getByLabelText(en.credentialRef) as HTMLInputElement).value).toBe(en.managedByDsh)
+    expect((screen.getByLabelText(en.credentialRef) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByLabelText(en.apiKey) as HTMLInputElement).disabled).toBe(true)
+
+    fireEvent.change(screen.getByLabelText(en.model), { target: { value: 'opencode\0jev-1.13' } })
+    fireEvent.click(screen.getByRole('button', { name: en.saveConnection }))
+    await waitFor(() => { expect(mutate).toHaveBeenCalledWith(expect.arrayContaining([
+      { op: 'set', path: ['configuredJevModel'], value: { provider: 'opencode', model: 'jev-1.13' } },
+    ]), 1) })
+    expect(screen.getByRole('option', { name: 'OpenCode · Jev 1.13' }).getAttribute('value')).toBe('opencode\0jev-1.13')
+    expect(jev.setCredential).not.toHaveBeenCalled()
   })
 
   it('checks a refused revision write and keeps a newly registered feature off', async () => {
@@ -611,7 +647,7 @@ describe('saved Jev and Luna connections', () => {
     act(() => { update({ judgmentModel: 'luna', lunaApi: 'openai' }) })
     await screen.findByText(new RegExp(en.missing))
     await act(async () => { pending.resolve({ connection: oldConnection, configured: true, writable: false }); await pending.promise })
-    expect(screen.queryByText(new RegExp(en.configured))).toBeNull()
+    expect(screen.queryByText(`${en.apiKey} · ${en.configured}`)).toBeNull()
     expect(selectedInput(en.apiKey).disabled).toBe(false)
     expect(selectedInput(en.model).value).toBe('gpt-6-luna')
   })
@@ -626,12 +662,12 @@ describe('saved Jev and Luna connections', () => {
     const jev = remoteStub()
     jev.setCredential = vi.fn(async () => pending.promise)
     renderPage(form, jev)
-    await screen.findByText(new RegExp(en.configured))
+    await screen.findByText(`${en.apiKey} · ${en.configured}`)
     fireEvent.change(screen.getByLabelText(new RegExp(en.apiKey)), { target: { value: 'old-input' } })
     fireEvent.click(screen.getByRole('button', { name: en.replaceKey }))
     await waitFor(() => { expect(jev.setCredential).toHaveBeenCalledWith(oldConnection, 'old-input') })
     act(() => { update(changes) })
-    await screen.findByText(new RegExp(en.configured))
+    await screen.findByText(`${en.apiKey} · ${en.configured}`)
     fireEvent.change(screen.getByLabelText(new RegExp(en.apiKey)), { target: { value: 'new-input' } })
     await act(async () => { pending.resolve({ connection: oldConnection, configured: true, writable: true }); await pending.promise })
     expect(screen.getByDisplayValue('new-input')).toBeTruthy()
@@ -665,7 +701,7 @@ describe('saved Jev and Luna connections', () => {
     const notifySuccess = vi.fn()
     jev.setCredential = vi.fn(async connection => ({ connection: { ...connection, credentialRef: 'OTHER_REF' }, configured: true, writable: true }))
     renderPage(form, jev, undefined, notifySuccess)
-    await screen.findByText(new RegExp(en.configured))
+    await screen.findByText(`${en.apiKey} · ${en.configured}`)
     fireEvent.change(screen.getByLabelText(new RegExp(en.apiKey)), { target: { value: 'replacement' } })
     fireEvent.click(screen.getByRole('button', { name: en.replaceKey }))
     await screen.findByText(en.connectionChanged)

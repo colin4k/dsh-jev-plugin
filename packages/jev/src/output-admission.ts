@@ -10,6 +10,7 @@ import type { OutputAdmissionConfigValues } from './output-admission-types.ts'
 import { codePoints, generalCandidates, groupCandidates, replaceSpans, testCandidates, testRunner, type LogSpan } from './output-admission-rules.ts'
 import { retainedEvidenceFor, type RetainedEvidence } from './output-admission-evidence.ts'
 import { createSpillBudgetGuard } from './output-admission-spill-budget.ts'
+import { rootAgents } from './root-agents.ts'
 
 /** Live profile limits. Feature switches belong to the shared Jev service. */
 export interface Config { [key: string]: Volatile<number> }
@@ -60,7 +61,7 @@ function textOf(agent: Agent): Task {
 }
 
 function liveRoot(ctx: Context, agent: Agent | undefined): agent is Agent {
-  return agent !== undefined && agent.status === 'running' && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent)
+  return agent !== undefined && agent.status === 'running' && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent)
 }
 
 function commandIntent(exec: ToolExecution, result: ToolExecutionResult): string {

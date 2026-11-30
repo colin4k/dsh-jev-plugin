@@ -1,3 +1,4 @@
+import { isJevConnectionId } from "./types.js";
 function record(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -143,9 +144,36 @@ export class DecisionResponseError extends TypeError {
     }
 }
 function text(value) { return typeof value === 'string' ? value : JSON.stringify(value); }
+function classifierText(value) {
+    return typeof value === 'string' ? value : value === null ? '' : JSON.stringify(value);
+}
+/** pi-ai classifiers require an object state and textual question criteria. */
+export function classifierContext(request) {
+    validateRequest(request);
+    if (!record(request.state))
+        throw new TypeError('Configured Jev classifiers require an object state');
+    return {
+        state: request.state,
+        questions: Object.fromEntries(request.questions.map(question => {
+            if (question.kind === 'choice')
+                return [question.id, {
+                        type: 'choice', instructions: classifierText(question.prompt),
+                        criteria: Object.fromEntries(question.options.map(option => [option.id, classifierText(option.description)])),
+                    }];
+            if (question.kind === 'score')
+                return [question.id, {
+                        type: 'score', instructions: classifierText(question.prompt), criteria: question.levels.map(classifierText),
+                    }];
+            return [question.id, {
+                    type: 'bool', instructions: classifierText(question.prompt),
+                    criteria: { true: classifierText(question.criteria?.true ?? null), false: classifierText(question.criteria?.false ?? null) },
+                }];
+        })),
+    };
+}
 /** Encode complete business input for the explicitly selected Decisions protocol. */
 export function protocolBody(connectionId, model, request) {
-    if (connectionId === 'jev')
+    if (isJevConnectionId(connectionId))
         return wireBody(model, request);
     if (connectionId === 'luna-openrouter') {
         validateRequest(request);
@@ -217,8 +245,53 @@ function nativeProbabilities(value, question) {
         throw new TypeError('Decision probabilities are incomplete');
     return Object.fromEntries(allowed.map(key => [key, result[key]]));
 }
+function classifierUsage(raw) {
+    if (!record(raw.usage))
+        return undefined;
+    const input = raw.usage.input;
+    const output = raw.usage.output;
+    const count = (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    if (!count(input) && !count(output))
+        return undefined;
+    return { ...count(input) ? { inputTokens: input } : {}, ...count(output) ? { outputTokens: output } : {} };
+}
+/** Validate pi-ai's normalized classifier result, independently of its HTTP envelope. */
+export function parseClassifierResponse(raw, request) {
+    if (!isJson(raw) || !record(raw) || raw.stopReason !== 'stop' || !record(raw.answers)) {
+        throw new TypeError('Configured classifier did not complete a typed answer');
+    }
+    const classifierAnswers = raw.answers;
+    if (Object.keys(classifierAnswers).length !== request.questions.length)
+        throw new TypeError('Configured classifier returned missing or extra answers');
+    const answers = request.questions.map(question => {
+        const value = classifierAnswers[question.id];
+        if (!record(value) || value.type !== (question.kind === 'noul' ? 'bool' : question.kind)) {
+            throw new TypeError(`Configured classifier answer ${question.id} has the wrong type`);
+        }
+        if (question.kind === 'choice') {
+            if (typeof value.choice !== 'string' || !question.options.some(option => option.id === value.choice)
+                || !probability(value.confidence))
+                throw new TypeError(`Configured classifier choice ${question.id} is invalid`);
+            const probabilities = parseProbabilities(value.probabilities, question.options.map(option => option.id), question.id);
+            return { id: question.id, kind: 'choice', optionId: value.choice, ...probabilities === undefined ? {} : { probabilities }, confidence: value.confidence };
+        }
+        if (question.kind === 'score') {
+            if (typeof value.score !== 'number' || !Number.isFinite(value.score) || value.score < 0 || value.score > question.levels.length - 1
+                || !probability(value.confidence))
+                throw new TypeError(`Configured classifier score ${question.id} is invalid`);
+            return { id: question.id, kind: 'score', value: value.score, confidence: value.confidence };
+        }
+        if (!probability(value.probability))
+            throw new TypeError(`Configured classifier bool ${question.id} is invalid`);
+        return { id: question.id, kind: 'noul', probability: value.probability };
+    });
+    const usage = classifierUsage(raw);
+    return { response: { answers }, ...usage === undefined ? {} : { usage }, raw };
+}
 /** Decode the provider's original response directly into the existing business answers. */
 export function parseProtocolResponse(raw, request, connectionId = 'jev') {
+    if (connectionId === 'jev-configured')
+        return parseClassifierResponse(raw, request);
     if (connectionId !== 'luna-openai')
         return parseWireResponse(raw, request);
     if (!isJson(raw) || !record(raw) || !Array.isArray(raw.answers))
@@ -280,14 +353,28 @@ export function replayNetworkResponses(request, records, connectionId) {
         const part = { state: request.state, questions };
         const model = exchange.requestBody.model ?? '';
         const originalBody = JSON.stringify(exchange.requestBody);
-        // Existing System One packets omitted criteria when the caller supplied none.
-        if (JSON.stringify(protocolBody(connectionId, model, part)) !== originalBody
+        const configured = connectionId === 'jev-configured';
+        // Configured classifiers are encoded by pi-ai; onPayload preserves the exact dispatched body.
+        if (configured) {
+            const context = classifierContext(part);
+            const questions = Object.fromEntries(Object.entries(context.questions).map(([id, question]) => [
+                id, question.type === 'bool' ? { ...question, type: 'noul' } : question,
+            ]));
+            if (!record(exchange.requestBody) || exchange.requestBody.model !== model
+                || JSON.stringify(context.state) !== JSON.stringify(exchange.requestBody.state)
+                || JSON.stringify(questions) !== JSON.stringify(exchange.requestBody.questions)) {
+                throw new TypeError('Decision network input differs from business input');
+            }
+        }
+        else if (JSON.stringify(protocolBody(connectionId, model, part)) !== originalBody
             && (connectionId !== 'jev' || JSON.stringify(systemOneBody(model, part, false)) !== originalBody)) {
             throw new TypeError('Decision network input differs from business input');
         }
         if (exchange.rawResponseText !== undefined && JSON.stringify(JSON.parse(exchange.rawResponseText)) !== JSON.stringify(exchange.rawResponse))
             throw new TypeError('Decision raw response differs from original text');
-        for (const answer of parseProtocolResponse(exchange.rawResponse, part, connectionId).response.answers)
+        if (configured && exchange.classifierResult === undefined)
+            throw new TypeError('Configured classifier result is missing');
+        for (const answer of parseProtocolResponse(configured ? exchange.classifierResult : exchange.rawResponse, part, connectionId).response.answers)
             answers.set(answer.id, answer);
     }
     if (answers.size !== request.questions.length)

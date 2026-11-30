@@ -1,4 +1,5 @@
-import { n as JevError } from "./types-C7tdD45m.js";
+import { n as JevError } from "./types-BIw7Whhy.js";
+import { t as rootAgents } from "./root-agents-7gmipn1A.js";
 import "@deepseek-ai/cordis";
 import s from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
@@ -18,7 +19,7 @@ const FEATURE = "instruction-guidance";
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const textOf = (message) => message.content.filter((block) => block.type === "text").map((block) => block.text).join("\n");
 function root(ctx, agent) {
-	return agent !== void 0 && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+	return agent !== void 0 && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
 }
 function operation(ctx, exec, limit) {
 	const directory = ctx.get("workingDirectory");
@@ -193,12 +194,12 @@ async function evidence(ctx, exec, config, pending = []) {
 	for (const message of messages) {
 		if (message.role !== "user") continue;
 		if (message.source.kind === "user") add("user-message:" + message.id, textOf(message), "direct-user", "current session; later explicit amendments take precedence");
-		else if ("form" in message.source && message.source.form === "instructions" && message.source.kind !== "agent-instructions") add("host-message:" + message.id, textOf(message), "host", message.source.kind);
+		else if ("form" in message.source && message.source.form === "instructions") add("host-message:" + message.id, textOf(message), "host", message.source.kind);
 	}
 	const loader = agent.ctx.get("loader");
 	if (loader === void 0) throw new JevError("INSTRUCTIONS_UNAVAILABLE", "Active instruction loader configuration is unavailable");
 	const scopeChain = scopeChainOf(scopeOf(agent.ctx));
-	const fibers = [.../* @__PURE__ */ new Set([...agent.ctx.registry.get(hostInstructions)?.fibers ?? [], ...[...loader.entries()].filter((entry) => entry.options.name === "@deepseek-ai/dsh-agent-instructions").flatMap((entry) => entry.fiber === void 0 ? [] : [entry.fiber])])].filter((fiber) => {
+	const fibers = [.../* @__PURE__ */ new Set([...agent.ctx.registry.get(hostInstructions)?.fibers ?? [], ...[...loader.entries()].filter((entry) => entry.options.name === hostInstructions.name || entry.options.name === "@deepseek-ai/dsh-agent-instructions").flatMap((entry) => entry.fiber === void 0 ? [] : [entry.fiber])])].filter((fiber) => {
 		if (fiber.state !== 2 || fiber.ctx.root !== agent.ctx.root) return false;
 		const scope = scopeOf(fiber.ctx);
 		return scope === void 0 || scopeChain.includes(scope);
@@ -332,7 +333,7 @@ function apply(ctx, config) {
 	});
 	ctx.on("session/event", (session, event) => {
 		if (event.type === "turn/end") {
-			for (const agent of ctx.agents.roots()) if (agent.session === session) discard(agent);
+			for (const agent of rootAgents(ctx.agents)) if (agent.session === session) discard(agent);
 		}
 	});
 	const executionSignals = /* @__PURE__ */ new Map();

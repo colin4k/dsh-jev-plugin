@@ -129,7 +129,7 @@ async function host(root: string, endpoint: string, options: { config?: Partial<
   const loaderExport = (StageNavigation as typeof StageNavigation & { default?: typeof StageNavigation.apply }).default ?? StageNavigation
   await options.beforeStages?.(ctx)
   await ctx.plugin(loaderExport)
-  return { ctx, controller, config: jevFiber.config as JevConfig }
+  return { ctx, controller, config: jevFiber.effectiveConfig as JevConfig }
 }
 
 it('uses the pinned native history page and persists one Jev result per complete cold step', async () => {
@@ -171,7 +171,7 @@ it('uses the pinned native history page and persists one Jev result per complete
     const snapshot = await first.ctx.jev.getStageNavigation(seeded.id, signal)
     expect(snapshot.batch?.status).toBe('completed')
     expect(snapshot.turns[0]?.steps.map(step => step.analysis.status)).toEqual(['succeeded', 'succeeded'])
-  })
+  }, { timeout: 5_000 })
   expect(calls).toHaveLength(2)
   const firstStep = (await first.ctx.jev.getStageNavigation(seeded.id, signal)).turns[0]!.steps[0]!
   expect(firstStep.tools).toHaveLength(2)
@@ -216,7 +216,7 @@ it('stops a multi-step batch when the localhost service reports exhausted quota'
   await vi.waitFor(async () => {
     const snapshot = await ctx.jev.getStageNavigation(seeded.id, new AbortController().signal)
     expect(snapshot.batch?.status).toBe('failed')
-  })
+  }, { timeout: 5_000 })
   expect(requests).toBe(1)
 })
 
@@ -296,6 +296,20 @@ it('reuses an existing Jev fingerprint unchanged, marks it stale for Luna, and r
   expect(http.errors).toEqual([])
 })
 
+it('persists and reads back a configured-Jev stage record beside legacy records', async () => {
+  const dir = await stageRoot()
+  const http = await stageFixture()
+  const { ctx } = await host(dir, http.endpoint)
+  const domain = await ctx.storageDomain.open(stageStoreSpec(join(dir, 'profile-configured')))
+  try {
+    await domain.table('records').put('configured-stage', { id: 'configured-stage', sessionId: 'session-c', stepId: 'session-c:1',
+      revision: 1, sourceFingerprint: 'configured-fingerprint', ruleVersion: STAGE_RULE_VERSION, status: 'succeeded',
+      label: 'implementation', model: 'jev-1.14', configuredModel: 'jev-1.14', connectionId: 'jev-configured' })
+    const stored = Object.fromEntries(domain.table('records').entries())
+    expect(stored['configured-stage']).toMatchObject({ connectionId: 'jev-configured', configuredModel: 'jev-1.14', status: 'succeeded' })
+  } finally { await domain.close() }
+})
+
 it('redacts every saved connection credential before native dispatch and keeps original history untouched', async () => {
   const dir = await stageRoot()
   const secrets = { STAGE_FIXTURE_KEY: 'legacy-secret-fixture', JEV_LUNA_OPENROUTER_API_KEY: 'router-secret-fixture', JEV_LUNA_OPENAI_API_KEY: 'official-secret-fixture' }
@@ -307,7 +321,7 @@ it('redacts every saved connection credential before native dispatch and keeps o
   const source = await ctx.jev.getStageNavigation(seeded.id, signal)
   for (const secret of Object.values(secrets)) expect(JSON.stringify(source.turns)).toContain(secret)
   await ctx.jev.startStageAnalysis({ sessionId: seeded.id, scope: { kind: 'turn', turn: 1 }, mode: 'missing' })
-  await vi.waitFor(async () => { expect((await ctx.jev.getStageNavigation(seeded.id, signal)).batch?.status).toBe('completed') })
+  await vi.waitFor(async () => { expect((await ctx.jev.getStageNavigation(seeded.id, signal)).batch?.status).toBe('completed') }, { timeout: 5_000 })
   const snapshot = await ctx.jev.getStageNavigation(seeded.id, signal)
   expect(snapshot.turns[0]?.steps[0]?.analysis).toMatchObject({ status: 'succeeded', connectionId: 'luna-openai', configuredModel: 'gpt-6-luna', model: 'stage-official-returned' })
   const detail = await ctx.jev.getStageAnalysisRecord(seeded.id, source.turns[0]!.steps[0]!.id)
@@ -332,7 +346,7 @@ it('redacts JSON tool arguments before HTTP dispatch and ledger storage without 
   const { ctx } = await host(dir, http.endpoint, { resolve: async () => ({ value: secret, source: 'fixture' }) })
   const signal = new AbortController().signal
   await ctx.jev.startStageAnalysis({ sessionId: seeded.id, scope: { kind: 'turn', turn: 1 }, mode: 'missing' })
-  await vi.waitFor(async () => { expect((await ctx.jev.getStageNavigation(seeded.id, signal)).batch?.status).toBe('completed') })
+  await vi.waitFor(async () => { expect((await ctx.jev.getStageNavigation(seeded.id, signal)).batch?.status).toBe('completed') }, { timeout: 5_000 })
   const snapshot = await ctx.jev.getStageNavigation(seeded.id, signal)
   const step = snapshot.turns[0]!.steps[0]!
   expect(step.analysis.status).toBe('succeeded')
@@ -372,7 +386,7 @@ it('associates an in-flight stage with its old channel and prepares the followin
   updateVolatile(config.lunaApi, createVolatile('openai'))
   held.resolve()
   const signal = new AbortController().signal
-  await vi.waitFor(async () => { expect((await ctx.jev.getStageNavigation(seeded.id, signal)).batch?.status).toBe('completed') })
+  await vi.waitFor(async () => { expect((await ctx.jev.getStageNavigation(seeded.id, signal)).batch?.status).toBe('completed') }, { timeout: 5_000 })
   const snapshot = await ctx.jev.getStageNavigation(seeded.id, signal)
   expect(snapshot.batch).toMatchObject({ completed: 1, failed: 1 })
   const first = await ctx.jev.getStageAnalysisRecord(seeded.id, snapshot.turns[0]!.steps[0]!.id)

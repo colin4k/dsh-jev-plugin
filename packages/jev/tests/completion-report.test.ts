@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createVolatile, updateVolatile } from '@deepseek-ai/cosmokit'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import { childSessionMeta } from '@deepseek-ai/dsh-subagent'
 import { Config } from '../src/supervision.ts'
 import { completionReport, completionVerdict, completionPreflight } from '../src/completion-report.ts'
 import { harness, text, call, answer, visible } from './fixtures/supervision-harness.ts'
@@ -23,7 +24,7 @@ describe('lightweight completion report', () => {
     }, text('Goal final reply')], [], { 'completion-check': true }, { autoTodo: true })
     const diagnostic = await h.ctx.systemPrompt.assemble({})
     expect(JSON.stringify(diagnostic.sections)).not.toContain('When updating an existing Todo')
-    const child = await h.ctx.agents.create({ sessionId: SessionId('completion-child'), parentAgent: h.agent, agentOptions: { provider: 'fixture', model: 'fixture' } })
+    const child = await h.ctx.agents.create({ sessionId: SessionId('completion-child'), meta: childSessionMeta(h.agent, 1, false), agentOptions: { provider: 'fixture', model: 'fixture' } })
     const childPrompt = await h.ctx.systemPrompt.assemble({ agent: child.agent, scope: child.agent })
     expect(JSON.stringify(childPrompt.sections)).not.toContain('When updating an existing Todo')
     await child.dispose()

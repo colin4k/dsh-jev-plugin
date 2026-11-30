@@ -6,6 +6,7 @@ import { isModelInvocable, escapeText } from '@deepseek-ai/dsh-skill';
 import { trySaveFormattedResult } from '@deepseek-ai/dsh-tool-fs-search';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { JevError } from "./index.js";
+import { rootAgents } from "./root-agents.js";
 export const Config = s.object({
     skillLimit: s.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(5).volatile(),
     skillMinProbability: s.transform(s.number().min(0).max(1), value => {
@@ -24,7 +25,7 @@ function positive(value, name) {
     return value;
 }
 function liveRoot(ctx, agent) {
-    return agent !== undefined && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+    return agent !== undefined && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
 }
 /** Use the native live directory when available; legacy providers receive the Session's original directory or their default. */
 async function skillDirectory(ctx, agent, signal) {

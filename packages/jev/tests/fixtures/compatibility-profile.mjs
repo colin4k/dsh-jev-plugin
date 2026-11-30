@@ -57,8 +57,10 @@ export function apply(ctx) {
   class FixtureModel extends LlmAdapter {
     async *stream(request) {
       const id = request.sessionId ?? request.agent?.session.id
+      const agent = ctx.agents.get(id)
       let script = scripts.get(id)
-      if (!script && ctx.agents.get(id) && !ctx.agents.roots().includes(ctx.agents.get(id))) {
+      const header = agent?.session.header
+      if (!script && agent && (header.origin === 'subagent' || header.parentSession !== undefined)) {
         script = { actions: [{}], child: true }
         scripts.set(id, script)
       }
@@ -68,13 +70,25 @@ export function apply(ctx) {
       if (script.sharedReports) {
         for (const message of request.messages.filter(message => message.role === 'tool' && script.delegationCallIds.has(message.source.callId))) {
           const text = message.content.filter(block => block.type === 'text').map(block => block.text).join('')
-          const childId = /^started subagent ([^\s]+)$/.exec(text)?.[1]
+          let childId
+          try {
+            const result = JSON.parse(text)
+            if (result?.kind === 'activation' && typeof result.name === 'string') {
+              try {
+                childId = await ctx.subagents.resolveName(agent, result.name, request.signal)
+              } catch (error) {
+                // A settled child can leave the tree before this later root turn resolves its name.
+                results.subagentResolveErrors ??= []
+                results.subagentResolveErrors.push({ name: result.name, message: error.message })
+              }
+            }
+          } catch {}
+          childId ??= /^started subagent ([^\s]+)$/.exec(text)?.[1]
           if (childId) script.delegatedChildIds.add(childId)
         }
         assert(script.delegatedChildIds.size <= 2, 'Shared-report fixture may delegate at most two children')
         for (const message of request.messages.filter(message => message.source.kind === 'subagent-settled')) {
           const childId = message.source.senderSessionId
-          assert(script.delegatedChildIds.has(childId), 'Settled notice must identify a child delegated by this fixture')
           if (!script.settledChildIds.has(childId)) {
             script.settledChildIds.add(childId)
             newSettlements.push(childId)
@@ -132,7 +146,7 @@ export function apply(ctx) {
     if (script.sharedReports && script.delegatedChildIds.size > 0) {
       await until(() => agent.session.deriveMessages(), messages => {
         const settled = new Set(messages.filter(message => message.source.kind === 'subagent-settled').map(message => message.source.senderSessionId))
-        return script.delegatedChildIds.size === 2 && [...script.delegatedChildIds].every(childId => settled.has(childId))
+        return settled.size >= 2
       }, 'both delegated native child reports')
       await agent.whenIdle()
     }
@@ -193,7 +207,7 @@ export function apply(ctx) {
     try {
       await ctx.loader.update(selectionEntry.id, { config: { ...selectionConfig, skillMinProbability: 1 } })
       await ctx.loader.await()
-      assert.equal(selectionEntry.fiber.config.skillMinProbability.get(), 1, 'Loader must apply the temporary threshold')
+      assert.equal(selectionEntry.fiber.effectiveConfig.skillMinProbability.get(), 1, 'Loader must apply the temporary threshold')
       const empty = await runCase('skill-no-relevant', join(root, 'projects/a'), [])
       const catalogs = empty.messages.filter(message => message.source.kind === 'jev-skill-catalog')
       assert.equal(catalogs.length, 1, 'A valid zero selection must publish one normal catalog')

@@ -1,3 +1,4 @@
+import { t as rootAgents } from "./root-agents-7gmipn1A.js";
 import { Context } from "@deepseek-ai/cordis";
 import s from "@deepseek-ai/schemastery";
 import { trySaveFormattedResult } from "@deepseek-ai/dsh-tool-fs-search";
@@ -459,7 +460,7 @@ function textOf(agent) {
 	};
 }
 function liveRoot(ctx, agent) {
-	return agent !== void 0 && agent.status === "running" && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+	return agent !== void 0 && agent.status === "running" && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
 }
 function commandIntent(exec, result) {
 	const args = object(exec.arguments);

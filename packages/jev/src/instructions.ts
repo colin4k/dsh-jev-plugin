@@ -14,6 +14,7 @@ import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import s from '@deepseek-ai/schemastery'
 import type { JevRequest } from './types.ts'
 import { JevError } from './index.ts'
+import { rootAgents } from './root-agents.ts'
 
 /** Bounded evidence collection; omitted instructions make the check undetermined. */
 export interface Config { maxEvidenceChars: number; maxSources: number; maxOperationChars: number }
@@ -39,7 +40,7 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 function root(ctx: Context, agent: Agent | undefined): agent is Agent {
-  return agent !== undefined && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent)
+  return agent !== undefined && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent)
 }
 
 function operation(ctx: Context, exec: ToolExecution, limit: number): { name: string; arguments: string; omitted: boolean; cwd: string; targets: string[] } {
@@ -179,7 +180,7 @@ async function evidence(ctx: Context, exec: ToolExecution, config: Config, pendi
     if (message.role !== 'user') continue
     if (message.source.kind === 'user') add('user-message:' + message.id, textOf(message), 'direct-user', 'current session; later explicit amendments take precedence')
     // Host-produced instruction sources are authority only when they explicitly declare that form.
-    else if ('form' in message.source && message.source.form === 'instructions' && message.source.kind !== 'agent-instructions') {
+    else if ('form' in message.source && message.source.form === 'instructions') {
       add('host-message:' + message.id, textOf(message), 'host', message.source.kind)
     }
   }
@@ -188,7 +189,8 @@ async function evidence(ctx: Context, exec: ToolExecution, config: Config, pendi
   const scopeChain = scopeChainOf(scopeOf(agent.ctx))
   const candidates = new Set([
     ...agent.ctx.registry.get(hostInstructions)?.fibers ?? [],
-    ...[...loader.entries()].filter(entry => entry.options.name === '@deepseek-ai/dsh-agent-instructions')
+    ...[...loader.entries()]
+      .filter(entry => entry.options.name === hostInstructions.name || entry.options.name === '@deepseek-ai/dsh-agent-instructions')
       .flatMap(entry => entry.fiber === undefined ? [] : [entry.fiber]),
   ])
   const fibers = [...candidates].filter(fiber => {
@@ -275,7 +277,7 @@ export function apply(ctx: Context, config: Config): void {
   }
   ctx.on('agent/status', ({ agent, status }) => { if (status === 'idle') discard(agent) })
   ctx.on('session/event', (session, event) => {
-    if (event.type === 'turn/end') for (const agent of ctx.agents.roots()) if (agent.session === session) discard(agent)
+    if (event.type === 'turn/end') for (const agent of rootAgents(ctx.agents)) if (agent.session === session) discard(agent)
   })
   const executionSignals = new Map<ToolExecution['token'], AbortSignal>()
   ctx.on('tools/result', exec => { executionSignals.delete(exec.token) })

@@ -10,6 +10,7 @@ import { foldSubagentDescriptor } from '@deepseek-ai/dsh-subagent'
 import type {} from './index.ts'
 import type { JevRequest, JevResponse } from './types.ts'
 import { findingId, SharedFindingsStore, type SharedFinding, type SharedRelation, type SharedDelivery } from './shared-findings-store.ts'
+import { rootAgents } from './root-agents.ts'
 
 export const name = 'jev-shared-findings'
 export const inject = ['jev', 'agents', 'subagents', 'storageDomain', 'profileContext', 'settings']
@@ -36,7 +37,7 @@ function rootOf(ctx: Context, agent: Agent): Agent | undefined {
   const visited = new Set<string>()
   while (current !== undefined && !visited.has(current.id)) {
     visited.add(current.id)
-    if (ctx.agents.roots().includes(current)) return current
+    if (rootAgents(ctx.agents).includes(current)) return current
     const parent: SessionId | undefined = current.session.header.parentSession
     current = parent === undefined ? undefined : ctx.agents.get(parent)
   }
@@ -104,7 +105,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   ctx.effect(() => ctx.settings.configure({ auto: false }, ctx.fiber), 'jev-shared-findings.settings')
 
-  function isRootLive(root: Agent): boolean { return ctx.agents.get(root.id) === root && ctx.agents.roots().includes(root) }
+  function isRootLive(root: Agent): boolean { return ctx.agents.get(root.id) === root && rootAgents(ctx.agents).includes(root) }
   function enqueue(rootId: string, work: () => Promise<void>): Promise<void> {
     const previous = rootQueues.get(rootId) ?? Promise.resolve()
     const next = previous.catch(() => {}).then(work)
