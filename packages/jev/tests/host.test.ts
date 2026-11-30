@@ -15,7 +15,7 @@ import UserQuestionService from '@deepseek-ai/dsh-user-questions'
 import JevService, { Config, JevError } from '../src/index.ts'
 import { JevLedger, ledgerSpec } from '../src/ledger.ts'
 import type { JevConfigValues, JevRequest } from '../src/types.ts'
-import { parseWireResponse } from '../src/wire.ts'
+import { parseClassifierResponse, parseWireResponse } from '../src/wire.ts'
 import { routerRequest } from './fixtures/decisions-request.ts'
 
 const request: JevRequest = {
@@ -34,6 +34,15 @@ const valid = {
     route: { choice: 'left', probabilities: { left: 0.7, right: 0.3 } },
     risk: { score: 1.5, probabilities: { '0': 0.1, '1': 0.4, '2': 0.5 } },
     ready: { noul: 0.8 },
+  },
+  usage: { input_tokens: 17, output_tokens: 5 },
+}
+
+const configuredValid = {
+  answers: {
+    route: { type: 'choice', choice: 'left', probabilities: { left: 0.7, right: 0.3 }, confidence: 0.9 },
+    risk: { type: 'score', score: 1.5, confidence: 0.9 },
+    ready: { type: 'noul', noul: 0.8 },
   },
   usage: { input_tokens: 17, output_tokens: 5 },
 }
@@ -79,7 +88,8 @@ async function fixture(replies: Reply[], validate?: (body: Record<string, unknow
 }
 
 async function setup(options: { root: string; profile: string; url: string; enabled?: boolean; timeoutMs?: number; config?: Partial<JevConfigValues>;
-  credentials?: { resolve?: (ref: string) => Promise<{ value: string; source: string } | undefined>; describe?: () => Promise<{ configured: boolean; writable: boolean; source?: string }>; set?: (ref: string, value: string) => Promise<void> } }) {
+  credentials?: { resolve?: (ref: string) => Promise<{ value: string; source: string } | undefined>; describe?: () => Promise<{ configured: boolean; writable: boolean; source?: string }>; set?: (ref: string, value: string) => Promise<void> };
+  settings?: { describe?: () => Promise<Array<{ ns: string; value: unknown }>> } }) {
   const ctx = new Context()
   await ctx.plugin(Storage)
   await ctx.plugin(LlmRuntime)
@@ -91,7 +101,7 @@ async function setup(options: { root: string; profile: string; url: string; enab
   const facility = new DomainFacility(ctx, { backend: 'json' })
   ctx.provide('storageDomain', facility)
   ctx.provide('profileContext', { dir: options.profile } as never)
-  ctx.provide('settings', { configure: () => () => {} } as never)
+  ctx.provide('settings', { configure: () => () => {}, describe: options.settings?.describe ?? (async () => []) } as never)
   ctx.provide('credentials', {
     resolve: async () => ({ value: 'local-fixture-key', source: 'fixture' }),
     describe: async () => ({ configured: true, writable: true, source: 'fixture' }),
@@ -115,7 +125,7 @@ async function setup(options: { root: string; profile: string; url: string; enab
     await backend.close()
   }
   cleanups.push(dispose)
-  return { ctx, agent, dispose, jevFiber, config: jevFiber.config as Config, features: jevFiber.config.features as Volatile<Record<string, boolean>> }
+  return { ctx, agent, dispose, jevFiber, config: jevFiber.effectiveConfig as Config, features: jevFiber.effectiveConfig.features as Volatile<Record<string, boolean>> }
 }
 
 async function root() {
@@ -154,6 +164,40 @@ const channels = [
 function overflowMetadata(body: object): string {
   return `${JSON.stringify(body).slice(0, -1)},"metadata":{"nested":[{"overflow":1e400}]}}`
 }
+
+describe('configured DSH Jev models', () => {
+  it('selects a configured classifier, keeps its credential read-only, and records the actual payload', async () => {
+    const http = await fixture([configuredValid])
+    const path = await root()
+    const configured = { provider: 'typesafe', model: 'jev-latest' }
+    const { ctx, config } = await setup({
+      root: join(path, 'storage'), profile: join(path, 'profile'), url: http.url,
+      config: { configuredJevModel: configured },
+      settings: { describe: async () => [{ ns: 'llm-pi-ai', value: { providers: {
+        typesafe: { baseURL: http.url.slice(0, -'/systemone'.length), apiKeyEnv: 'JEV_TEST_KEY', models: [{ id: 'jev-latest' }] },
+      } } }] },
+    })
+    expect(await ctx.jev.listConfiguredJevModels()).toEqual([
+      expect.objectContaining({ ...configured, baseUrl: http.url.slice(0, -'/systemone'.length) }),
+    ])
+    const identity = await ctx.jev.judgmentConnectionIdentity()
+    expect(identity).toMatchObject({ connectionId: 'jev-configured', configuredProvider: 'typesafe', model: 'jev-latest', credentialRef: 'JEV_TEST_KEY' })
+    expect(await ctx.jev.getCredentialStatus(identity)).toMatchObject({ configured: true, writable: false })
+    await expect(ctx.jev.setCredential(identity, 'must-not-be-written')).rejects.toMatchObject({ code: 'CREDENTIAL_MANAGED_BY_DSH' })
+    const result = await ctx.jev.testConnection(identity, new AbortController().signal)
+    const detail = (await ctx.jev.getRecord(result.recordId!))!
+    expect(() => parseClassifierResponse(detail.attemptRecords[0]!.networkRecords![0]!.classifierResult, request)).not.toThrow()
+    expect(result.failure).toBeUndefined()
+    expect(result.ok).toBe(true)
+    expect(detail.attemptRecords[0]!.networkRecords![0]).toMatchObject({
+      httpStatus: 200, requestBody: { model: 'jev-latest', state: expect.any(Object), questions: expect.any(Object) },
+      classifierResult: { stopReason: 'stop' },
+    })
+    expect(JSON.stringify(detail)).not.toContain('local-fixture-key')
+    expect(config.configuredJevModel.get()).toEqual(configured)
+    expect(http.validationErrors).toEqual([])
+  })
+})
 
 describe.each(channels)('non-finite provider JSON on $connectionId', channel => {
   async function connect(http: Awaited<ReturnType<typeof fixture>>) {

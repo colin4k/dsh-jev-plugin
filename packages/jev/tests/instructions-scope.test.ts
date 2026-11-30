@@ -87,8 +87,11 @@ async function fixture(mode: 'preset' | 'direct', label: string) {
       ctx.effect(() => unregisterPreset)
     }
   } else {
-    await ctx.loader.create(entry('DIRECT.md'))
+    const id = await ctx.loader.create(entry('DIRECT.md'))
     await ctx.loader.await()
+    const direct = ctx.loader.resolve(id)
+    // Cordis 4 returns a thenable Fiber wrapper while the registry stores the canonical Fiber.
+    if (direct.fiber) direct.fiber = direct.fiber.ctx.fiber
   }
   ctx.tools.register(defineTool({ name: 'write', description: 'Write a deterministic test file',
     parameters: { file_path: { type: 'string', required: true } },

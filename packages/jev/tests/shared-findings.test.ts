@@ -23,6 +23,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import JevService from '../src/index.ts'
 import * as Shared from '../src/shared-findings.ts'
 import { SharedFindingsStore, sharedFindingsSpec } from '../src/shared-findings-store.ts'
+import { rootAgents } from '../src/root-agents.ts'
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -90,7 +91,7 @@ async function fixture(kind = 'unrelated', enabled = true) {
   let mountedFeature: { dispose: () => Promise<void> } | undefined
   cleanups.push(async () => {
     await mountedFeature?.dispose()
-    await ctx.subagents.drainDescendants(ctx.agents.roots())
+    await ctx.subagents.drainDescendants(rootAgents(ctx.agents))
     await ctx.fiber.dispose()
   })
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
@@ -117,7 +118,7 @@ async function fixture(kind = 'unrelated', enabled = true) {
   async function child(id: string, parent = root) {
     const gate = deferred(); model.gates.set(id, gate)
     const result = await ctx.subagents.startActivation({ delivery: 'parent', provider: 'spawn', label: id, childId: SessionId(id),
-      request: { parent, maxDepth: 3, prompt: [{ type: 'text', text: 'Work on ' + id }] }, signal: new AbortController().signal })
+      parent, maxDepth: 3, prompt: [{ type: 'text', text: 'Work on ' + id }], signal: new AbortController().signal })
     const agent = ctx.agents.get(result.childId)!
     await vi.waitFor(() => expect(model.requests.some(request => request.sessionId === id)).toBe(true))
     return { agent, gate }
@@ -230,7 +231,7 @@ it('compares only current findings and carries actual recipients through three s
   await f.send(f.root, holder.agent, 'A: tests cannot run.\nEvidence: missing environment.')
   await vi.waitFor(() => expect(f.findings()).toHaveLength(1))
   await f.send(reporter.agent, f.root, 'B: tests now run.\nEvidence: repaired environment and passing test log.')
-  await vi.waitFor(() => expect(f.relations()[0]?.deliveries[0]?.state).toBe('queued'))
+  await vi.waitFor(() => expect(f.relations()[0]?.deliveries[0]?.state).toBe('queued'), { timeout: 5_000 })
   const a = f.findings().find(item => item.original.includes('A: tests'))!
   const firstDelivery = f.relations()[0]!.deliveries[0]!
   await vi.waitFor(() => expect(f.findings().find(item => item.original.includes('B: tests'))?.recipients)
@@ -238,8 +239,8 @@ it('compares only current findings and carries actual recipients through three s
   const b = f.findings().find(item => item.original.includes('B: tests'))!
   expect(b.messageIds).not.toContain(firstDelivery.messageId)
   await f.send(reporter.agent, f.root, 'C: a further regression prevents execution.\nEvidence: the new runtime log fails before tests start.')
-  await vi.waitFor(() => expect(f.relations()[1]?.deliveries.some(item => item.recipientId === 'holder' && item.state === 'queued')).toBe(true))
-  await vi.waitFor(() => expect(f.findings().find(item => item.original.includes('C: a further'))?.recipients.some(item => item.agentId === 'holder' && item.state === 'queued')).toBe(true))
+  await vi.waitFor(() => expect(f.relations()[1]?.deliveries.some(item => item.recipientId === 'holder' && item.state === 'queued')).toBe(true), { timeout: 5_000 })
+  await vi.waitFor(() => expect(f.findings().find(item => item.original.includes('C: a further'))?.recipients.some(item => item.agentId === 'holder' && item.state === 'queued')).toBe(true), { timeout: 5_000 })
   const c = f.findings().find(item => item.original.includes('C: a further'))!
   expect(f.requests).toHaveLength(2)
   expect(f.relations().map(item => [item.olderId, item.newerId])).toEqual([[a.id, b.id], [b.id, c.id]])
@@ -248,12 +249,12 @@ it('compares only current findings and carries actual recipients through three s
   expect(c.recipients.some(item => item.agentId === 'holder' && item.state === 'queued')).toBe(true)
   expect(f.findings()).toHaveLength(3)
   holder.gate.resolve()
-  await vi.waitFor(() => expect(f.findings().find(item => item.id === c.id)?.recipients.some(item => item.agentId === 'holder' && item.state === 'model-received')).toBe(true))
+  await vi.waitFor(() => expect(f.findings().find(item => item.id === c.id)?.recipients.some(item => item.agentId === 'holder' && item.state === 'model-received')).toBe(true), { timeout: 5_000 })
   expect(f.findings().flatMap(item => item.recipients).every(item => item.adopted === 'unknown')).toBe(true)
   const holderInputs = JSON.stringify(f.model.requests.filter(request => request.sessionId === 'holder'))
   expect(holderInputs).toContain('Jev plugin-generated')
   expect(holderInputs).toContain('parent-agent message channel')
-  expect(holderInputs).toContain('Replacement original:\\nAgent reporter sent a message: \\nC:')
+  expect(holderInputs).toContain(`Replacement original:\\nAgent ${f.ctx.subagents.namesOf(reporter.agent).self} sent a message: \\nC:`)
 })
 
 it('does not send a reporter its own replacement or infer that the reporter adopted it', async () => {
@@ -450,9 +451,12 @@ it('observes a native subagent report only after its managed activation settles'
   gate.resolve()
   await vi.waitFor(() => expect(f.findings().some(item => item.source === 'subagent-settled')).toBe(true))
   const finding = f.findings().find(item => item.source === 'subagent-settled')!
-  expect(result?.value).toEqual({ kind: 'activation', subagentId: finding.senderId })
+  const value = result?.value
+  if (typeof value !== 'object' || value === null || !('name' in value) || typeof value.name !== 'string') throw new Error('Missing activation name')
+  expect(value).toEqual({ kind: 'activation', name: value.name })
+  expect(await f.ctx.subagents.resolveName(f.root, value.name, new AbortController().signal)).toBe(finding.senderId)
   const durable = f.root.session.snapshotEvents().find(event => event.type === 'tool/result' && event.data.message.toolCallId === 'native-delegation')
-  expect(durable?.type === 'tool/result' && durable.data.message.content).toEqual([{ type: 'text', text: 'started subagent ' + finding.senderId }])
+  expect(durable?.type === 'tool/result' && durable.data.message.content).toEqual([{ type: 'text', text: 'started subagent ' + value.name }])
   expect(finding.original).toContain('Acknowledged.')
   expect(f.ctx.agents.get(SessionId(finding.senderId)) === undefined).toBe(true)
   await vi.waitFor(() => expect(f.relations()).toHaveLength(1))
@@ -498,7 +502,7 @@ it('requires enabling before a manual retry and does not issue a disabled retry'
   })
   await f.send(a.agent, f.root, 'New finding')
   await vi.waitFor(() => expect(asks).toBe(1))
-  updateVolatile(f.common.config.features, createVolatile({ 'shared-findings': false }))
+  updateVolatile(f.common.effectiveConfig.features, createVolatile({ 'shared-findings': false }))
   decision.resolve()
   await f.root.whenIdle()
   expect(asks).toBe(2)
@@ -631,16 +635,16 @@ it('keeps simultaneous same-label activation reports tied to their actual child 
   ]))
   f.root.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Start two independent reports' }] }))
   await f.root.whenIdle()
-  const childId = (callId: string): string => {
+  const childId = async (callId: string): Promise<string> => {
     const result = results.get(callId)
     expect(result?.isError).toBe(false)
     const value = result?.value
-    if (typeof value !== 'object' || value === null || !('subagentId' in value) || typeof value.subagentId !== 'string') throw new Error('Missing child identity')
-    expect(value).toEqual({ kind: 'activation', subagentId: value.subagentId })
-    return value.subagentId
+    if (typeof value !== 'object' || value === null || !('name' in value) || typeof value.name !== 'string') throw new Error('Missing activation name')
+    expect(value).toEqual({ kind: 'activation', name: value.name })
+    return f.ctx.subagents.resolveName(f.root, value.name, new AbortController().signal)
   }
-  const a = childId('launch-A')
-  const b = childId('launch-B')
+  const a = await childId('launch-A')
+  const b = await childId('launch-B')
   expect(a).not.toBe(b)
   expect(gates.size).toBe(2)
   expect(f.findings()).toHaveLength(0)

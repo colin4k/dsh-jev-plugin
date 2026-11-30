@@ -158,7 +158,7 @@ async function fixture(ptc = false, sessionDirectory = '', nativeFs = false,
     hold: () => { held = new Promise<void>(resolve => { release = resolve }); return () => { release?.(); held = undefined } },
     reloadInstructions: async () => { await instructionsFiber.dispose(); instructionsFiber = await ctx.plugin(instructions) },
     status: (value: number) => { status = value }, answer: (value: string) => { override = value },
-    enabled: (value: boolean) => updateVolatile(jev.config.features, createVolatile({ 'instruction-guidance': value })), instructionConfig }
+    enabled: (value: boolean) => updateVolatile(jev.effectiveConfig.features, createVolatile({ 'instruction-guidance': value })), instructionConfig }
 }
 
 describe('instruction guidance with original Native/PTC pipeline and localhost Jev', () => {

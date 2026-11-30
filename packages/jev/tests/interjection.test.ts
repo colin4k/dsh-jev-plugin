@@ -129,7 +129,7 @@ async function harness(script: Entry[], replies: Reply[], features: Record<strin
     : (await ctx.agentLoop.resume(ctx, { resumeSessionId: resume.id, agentOptions: { provider: 'fixture', model: 'fixture' } })).agent
   const send = (value: string) => agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: value }] }))
   const records = () => ctx.jev.listRecords({ sessionId: agent.id, limit: 100 })
-  return { ctx, agent, model, requests, send, records, errors, dispose, features: common.config.features, common, setFeatures, root, interruptRequests }
+  return { ctx, agent, model, requests, send, records, errors, dispose, features: common.effectiveConfig.features, common, setFeatures, root, interruptRequests }
 }
 const visible = (agent: Agent) => agent.session.deriveMessages().flatMap(message => message.content).filter(block => block.type === 'text').map(block => block.text).join('\n')
 
@@ -415,7 +415,7 @@ describe('interjection routing through published inbox hooks and a response-cont
       if (event.type !== 'tool/result' || changed) return
       changed = true
       const own: Context = Object.create(h.common.ctx)
-      own[Context.filter] = owner => owner.fiber === h.common
+      own[Context.filter] = owner => owner === h.common.ctx
       updateVolatile(h.features, createVolatile({ 'interjection-routing': true }))
       h.common.ctx.emit(own, 'loader/volatile-update', [['features']])
     })

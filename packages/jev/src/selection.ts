@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import { JevError } from './index.ts'
 import type { SelectionConfigValues } from './selection-types.ts'
 import type { JevRequest, JevResponse } from './types.ts'
+import { rootAgents } from './root-agents.ts'
 
 /** Live skill-selection and glob-ranking settings for the current profile. */
 export interface Config {
@@ -62,7 +63,7 @@ function positive(value: number, name: string): number {
 }
 
 function liveRoot(ctx: Context, agent: Agent | undefined): agent is Agent {
-  return agent !== undefined && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent)
+  return agent !== undefined && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent)
 }
 
 /** Use the native live directory when available; legacy providers receive the Session's original directory or their default. */

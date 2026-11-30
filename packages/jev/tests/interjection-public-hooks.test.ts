@@ -302,7 +302,7 @@ describe('released Agent public inbox hooks', () => {
     expect((await unit.loadAll()).tables.operations).toEqual({})
     await probe.close()
     // The current value can already be off; it cannot reconstruct the value at input admission.
-    updateVolatile((service.config as Config).features, createVolatile({ 'interjection-routing': false }))
+    updateVolatile((service.effectiveConfig as Config).features, createVolatile({ 'interjection-routing': false }))
     expect((await ctx.jev.listFeatures())[0]?.enabled).toBe(false)
     expect(agent.inbox.nextTurn.map(item => item.id)).toEqual([input.id])
     lifetime.abort()

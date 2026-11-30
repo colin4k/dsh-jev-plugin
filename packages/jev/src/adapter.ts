@@ -1,8 +1,14 @@
 /** Dedicated System One adapter used only by JevService's typed one-shot calls. */
 import { randomUUID } from 'node:crypto'
 import { LlmAdapter, LlmError, attributionHeaders, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import type { JevConnectionIdentity, JevNetworkRecord, JevRequest } from './types.ts'
-import { DecisionResponseError, isJson, knownUsage, parseProtocolResponse, protocolBody, validateRequest } from './wire.ts'
+import type { ClassifierApi, ClassifierModel, FetchFunction, ProviderHeaders } from '@earendil-works/pi-ai'
+import { configuredModelStore } from './configured-models.ts'
+import type { JevConnectionIdentity, JevNetworkRecord, JevRequest, Json } from './types.ts'
+import { classifierContext, DecisionResponseError, isJson, knownUsage, parseClassifierResponse, parseProtocolResponse, protocolBody, validateRequest } from './wire.ts'
+
+function domainError(message: string, code: string, cause?: unknown): LlmError {
+  return LlmError.fromFailure({ message, code }, { cause })
+}
 
 export const JEV_PROVIDER = 'jev-system-one'
 
@@ -22,13 +28,13 @@ async function readResponseBody(response: Response, signal?: AbortSignal): Promi
       bytes += value.byteLength
       if (bytes > MAX_RESPONSE_BYTES) {
         void reader.cancel().catch(() => { /* Preserve the size failure if transport cleanup fails. */ })
-        throw new LlmError('Jev response exceeds 2 MB', 'INVALID_RESPONSE')
+        throw domainError('Jev response exceeds 2 MB', 'INVALID_RESPONSE')
       }
       text += decoder.decode(value, { stream: true })
     }
   } catch (error) {
     if (error instanceof LlmError) throw error
-    throw new LlmError('Decision response could not be read', signal?.aborted ? 'ABORTED' : 'NETWORK', { cause: error })
+    throw domainError('Decision response could not be read', signal?.aborted ? 'ABORTED' : 'NETWORK', error)
   } finally {
     reader.releaseLock()
   }
@@ -36,6 +42,8 @@ async function readResponseBody(response: Response, signal?: AbortSignal): Promi
 
 export interface JevConnection extends JevConnectionIdentity {
   apiKey: string
+  classifier?: ClassifierModel<ClassifierApi>
+  providerHeaders?: ProviderHeaders
 }
 
 interface PendingCall {
@@ -67,23 +75,26 @@ export class JevAdapter extends LlmAdapter {
     const call = this.pending.get(nonce)
     if (call === undefined || options.model !== call.connection.model
       || JSON.stringify(request) !== JSON.stringify(call.request)) {
-      throw new LlmError('Jev accepts only issued typed judgments', 'UNSUPPORTED_OPTION')
+      throw domainError('Jev accepts only issued typed judgments', 'UNSUPPORTED_OPTION')
     }
     const { connection } = call
     const limit = connection.connectionId === 'luna-openrouter' ? 200 : request.questions.length
     for (let offset = 0; offset < request.questions.length; offset += limit) {
-      if (options.signal?.aborted) throw new LlmError('Decision request was cancelled or timed out', 'ABORTED')
-      if (call.canStart?.() === false) throw new LlmError('Decision feature was disabled before dispatch', 'FEATURE_DISABLED')
+      if (options.signal?.aborted) throw domainError('Decision request was cancelled or timed out', 'ABORTED')
+      if (call.canStart?.() === false) throw domainError('Decision feature was disabled before dispatch', 'FEATURE_DISABLED')
       const part: JevRequest = { state: request.state, questions: request.questions.slice(offset, offset + limit) }
       const exchange: JevNetworkRecord = { id: randomUUID(), questionIds: part.questions.map(question => question.id),
-        requestBody: protocolBody(connection.connectionId, connection.model, part), startedAt: new Date().toISOString(), status: 'pending' }
+        requestBody: connection.connectionId === 'jev-configured'
+          ? { model: connection.model, ...classifierContext(part) } as unknown as Json : protocolBody(connection.connectionId, connection.model, part),
+        startedAt: new Date().toISOString(), status: 'pending' }
       call.records.push(exchange)
       await this.save(call)
       try {
-        if (options.signal?.aborted) throw new LlmError('Decision request was cancelled or timed out', 'ABORTED')
-        if (call.canStart?.() === false) throw new LlmError('Decision feature was disabled before dispatch', 'FEATURE_DISABLED')
+        if (options.signal?.aborted) throw domainError('Decision request was cancelled or timed out', 'ABORTED')
+        if (call.canStart?.() === false) throw domainError('Decision feature was disabled before dispatch', 'FEATURE_DISABLED')
         exchange.dispatchedAt = new Date().toISOString()
-        await this.exchange(exchange, part, connection, options.signal)
+        if (connection.connectionId === 'jev-configured') await this.classifyExchange(exchange, part, connection, options.signal)
+        else await this.exchange(exchange, part, connection, options.signal)
         exchange.status = 'succeeded'
       } catch (error) {
         exchange.status = 'failed'
@@ -104,25 +115,10 @@ export class JevAdapter extends LlmAdapter {
 
   private async save(call: PendingCall): Promise<void> {
     try { await call.record?.(call.records) }
-    catch (error) { throw new LlmError('Decision network record could not be saved', 'LOG_WRITE_FAILED', { cause: error }) }
+    catch (error) { throw domainError('Decision network record could not be saved', 'LOG_WRITE_FAILED', error) }
   }
 
-  private async exchange(exchange: JevNetworkRecord, part: JevRequest, connection: JevConnection, signal?: AbortSignal): Promise<void> {
-    const response = await fetch(connection.baseUrl, {
-      method: 'POST',
-      headers: {
-        ...attributionHeaders(),
-        authorization: `Bearer ${connection.apiKey}`,
-        'content-type': 'application/json',
-        accept: 'application/json',
-      },
-      body: JSON.stringify(exchange.requestBody),
-      signal,
-      redirect: 'error',
-    }).catch(error => {
-      if (signal?.aborted) throw new LlmError('Jev request was cancelled or timed out', 'ABORTED')
-      throw new LlmError('Jev service could not be reached', 'NETWORK', { cause: error })
-    })
+  private async capture(exchange: JevNetworkRecord, response: Response, signal?: AbortSignal): Promise<void> {
     exchange.httpStatus = response.status
     const requestId = response.headers.get('x-request-id')
     if (requestId !== null) exchange.requestId = requestId
@@ -139,41 +135,98 @@ export class JevAdapter extends LlmAdapter {
         }
       }
     } catch { /* The original body remains available even when it is not finite JSON. */ }
-    if (!response.ok) {
-      const code = response.status === 401 || response.status === 403 ? 'AUTH'
-        : response.status === 402 ? 'PAYMENT_REQUIRED'
-          : response.status === 429 ? 'RATE_LIMIT'
-            : response.status >= 500 ? 'SERVER' : 'BAD_REQUEST'
-      throw new LlmError(`Jev service returned HTTP ${response.status}`, code, { status: response.status })
-    }
+  }
+
+  private httpFailure(status: number): LlmError {
+    const code = status === 401 || status === 403 ? 'AUTH'
+      : status === 402 ? 'PAYMENT_REQUIRED'
+        : status === 429 ? 'RATE_LIMIT'
+          : status >= 500 ? 'SERVER' : 'BAD_REQUEST'
+    return LlmError.fromFailure({ message: `Jev service returned HTTP ${status}`, code, status })
+  }
+
+  private async exchange(exchange: JevNetworkRecord, part: JevRequest, connection: JevConnection, signal?: AbortSignal): Promise<void> {
+    const response = await fetch(connection.baseUrl, {
+      method: 'POST',
+      headers: {
+        ...attributionHeaders(),
+        authorization: `Bearer ${connection.apiKey}`,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify(exchange.requestBody),
+      signal,
+      redirect: 'error',
+    }).catch(error => {
+      if (signal?.aborted) throw domainError('Jev request was cancelled or timed out', 'ABORTED')
+      throw domainError('Jev service could not be reached', 'NETWORK', error)
+    })
+    await this.capture(exchange, response, signal)
+    if (!response.ok) throw this.httpFailure(response.status)
     try { parseProtocolResponse(exchange.rawResponse, part, connection.connectionId) }
-    catch (error) { throw new LlmError('Decision answer failed complete type validation', error instanceof DecisionResponseError ? error.code : 'INVALID_RESPONSE') }
+    catch (error) { throw domainError('Decision answer failed complete type validation', error instanceof DecisionResponseError ? error.code : 'INVALID_RESPONSE') }
+  }
+
+  private async classifyExchange(exchange: JevNetworkRecord, part: JevRequest, connection: JevConnection, signal?: AbortSignal): Promise<void> {
+    if (connection.classifier === undefined) throw domainError('Configured Jev model is unavailable', 'CONNECTION_MISSING')
+    let captureError: unknown
+    const fetchWithAudit: FetchFunction = async (input, init) => {
+      try {
+        const response = await fetch(input, { ...init, redirect: 'error' })
+        await this.capture(exchange, response, signal)
+        return new Response(exchange.rawResponseText || null, { status: response.status, statusText: response.statusText, headers: response.headers })
+      } catch (error) {
+        captureError = error
+        throw error
+      }
+    }
+    const result = await configuredModelStore().classify(connection.classifier, classifierContext(part), {
+      apiKey: connection.apiKey,
+      ...connection.providerHeaders === undefined ? {} : { headers: connection.providerHeaders },
+      fetch: fetchWithAudit,
+      maxRetries: 0,
+      signal,
+      onPayload: payload => {
+        if (isJson(payload) && typeof payload === 'object' && payload !== null && !Array.isArray(payload)) exchange.requestBody = payload
+      },
+    })
+    if (captureError !== undefined) throw captureError
+    exchange.returnedModel = result.model
+    if (result.usage !== undefined) exchange.usage = { inputTokens: result.usage.input, outputTokens: result.usage.output }
+    if (isJson(result)) exchange.classifierResult = result
+    if (result.stopReason !== 'stop') {
+      if (signal?.aborted || result.stopReason === 'aborted') throw domainError('Jev request was cancelled or timed out', 'ABORTED')
+      if (exchange.httpStatus !== undefined && (exchange.httpStatus < 200 || exchange.httpStatus >= 300)) throw this.httpFailure(exchange.httpStatus)
+      throw domainError('Configured classifier did not complete a typed answer', 'INVALID_RESPONSE')
+    }
+    try { parseClassifierResponse(result, part) }
+    catch (error) { throw domainError('Decision answer failed complete type validation', error instanceof DecisionResponseError ? error.code : 'INVALID_RESPONSE') }
   }
 
   private envelope(options: GenerateOptions): { nonce: string; request: JevRequest } {
     if (options.provider !== JEV_PROVIDER || options.system !== undefined || options.tools !== undefined
       || options.temperature !== undefined || options.stop !== undefined || options.maxTokens !== undefined
       || options.reasoningEffort !== undefined || options.messages.length !== 1) {
-      throw new LlmError('Jev is not a chat model', 'UNSUPPORTED_OPTION')
+      throw domainError('Jev is not a chat model', 'UNSUPPORTED_OPTION')
     }
     const message = options.messages[0]
     const content = message?.role === 'user' ? message.content : undefined
     if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== 'text') {
-      throw new LlmError('Jev accepts only issued typed judgments', 'UNSUPPORTED_OPTION')
+      throw domainError('Jev accepts only issued typed judgments', 'UNSUPPORTED_OPTION')
     }
     let raw: unknown
     try { raw = JSON.parse(content[0].text) } catch {
-      throw new LlmError('Jev typed request envelope is invalid', 'UNSUPPORTED_OPTION')
+      throw domainError('Jev typed request envelope is invalid', 'UNSUPPORTED_OPTION')
     }
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)
       || !('version' in raw) || raw.version !== 1
       || !('nonce' in raw) || typeof raw.nonce !== 'string'
       || !('state' in raw) || !('questions' in raw)) {
-      throw new LlmError('Jev typed request envelope is invalid', 'UNSUPPORTED_OPTION')
+      throw domainError('Jev typed request envelope is invalid', 'UNSUPPORTED_OPTION')
     }
     const request = { state: raw.state, questions: raw.questions } as JevRequest
     try { validateRequest(request) } catch {
-      throw new LlmError('Jev typed request envelope is invalid', 'UNSUPPORTED_OPTION')
+      throw domainError('Jev typed request envelope is invalid', 'UNSUPPORTED_OPTION')
     }
     return { nonce: raw.nonce, request }
   }

@@ -52,7 +52,7 @@ const LABEL_KEYS: Record<StageLabel, StageLocaleKey> = {
 }
 
 const CONNECTION_KEYS: Record<JevConnectionId, StageLocaleKey> = {
-  jev: 'connectionJev', 'luna-openrouter': 'connectionLunaOpenRouter', 'luna-openai': 'connectionLunaOpenAI',
+  jev: 'connectionJev', 'jev-configured': 'connectionJev', 'luna-openrouter': 'connectionLunaOpenRouter', 'luna-openai': 'connectionLunaOpenAI',
 }
 
 function format(value: unknown): string {

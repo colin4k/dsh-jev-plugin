@@ -127,6 +127,6 @@ export async function harness(script: Entry[], replies: Reply[], features: Recor
   const requestSeen = (count: number) => requests.length >= count ? Promise.resolve() : new Promise<void>(resolve => {
     const listener = () => { if (requests.length >= count) { requestListeners.delete(listener); resolve() } }; requestListeners.add(listener)
   })
-  return { requestSeen, ctx, agent, model, requests, send, records, errors, dispose, features: common.config.features, counts: supervising.config, root }
+  return { requestSeen, ctx, agent, model, requests, send, records, errors, dispose, features: common.effectiveConfig.features, counts: supervising.effectiveConfig, root }
 }
 export const visible = (agent: Agent) => agent.session.deriveMessages().flatMap(message => message.content).filter(block => block.type === 'text').map(block => block.text).join('\n')

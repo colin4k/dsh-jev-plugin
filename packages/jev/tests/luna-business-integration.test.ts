@@ -169,7 +169,7 @@ async function fixture(api: JevLunaApi, script: ModelEntry[], features: Record<s
     expect(errors).toEqual([])
   }
   const records = async (featureId: string) => Promise.all((await ctx.jev.listRecords({ featureId, limit: 100 })).items.map(item => ctx.jev.getRecord(item.id)))
-  return { ctx, agent, model, received, questions, root, workspace, run, records, config: fiber.config as JevConfig }
+  return { ctx, agent, model, received, questions, root, workspace, run, records, config: fiber.effectiveConfig as JevConfig }
 }
 
 function choiceReply(body: ProviderBody, choice: string, probabilities: Record<string, number>, invalidLast = false) {
@@ -241,7 +241,7 @@ describe.each(['openrouter', 'openai'] as const)('existing businesses with Luna 
     expect(delivered).toContain('showing 2')
     expect(spills[0]?.indexOf('c.ts')).toBeLessThan(spills[0]!.indexOf('b.ts'))
     expect(contentText(h.model.requests[1]!.messages.find(message => message.role === 'tool')!.content)).toBe(delivered)
-    expect([limits.config.skillLimit.get(), limits.config.fileCandidates.get(), limits.config.fileLimit.get()]).toEqual([7, 3, 2])
+    expect([limits.effectiveConfig.skillLimit.get(), limits.effectiveConfig.fileCandidates.get(), limits.effectiveConfig.fileLimit.get()]).toEqual([7, 3, 2])
     expect(h.ctx.jev.isFeatureEnabled('skill-selection')).toBe(false)
     const record = (await h.records('file-ranking'))[0]!
     expect(record?.receipts).toContainEqual(expect.objectContaining({ id: 'glob-paths-ranked', status: 'observed' }))
@@ -262,7 +262,7 @@ describe.each(['openrouter', 'openai'] as const)('existing businesses with Luna 
       return { locator, bytes: Buffer.byteLength(content), retrievalHint: 'Read the original log.' }
     } } as never)
     const admission = await h.ctx.plugin(outputAdmission)
-    updateVolatile(admission.config.omitProbability, createVolatile(0.9))
+    updateVolatile(admission.effectiveConfig.omitProbability, createVolatile(0.9))
     await mountLogTool(h.ctx)
     await h.run('Build the fixture and summarize the result')
     const first = h.agent.session.snapshotEvents().filter(event => event.type === 'tool/result')[0]!
@@ -285,7 +285,7 @@ describe.each(['openrouter', 'openai'] as const)('existing businesses with Luna 
     expect(contentText(h.model.requests[3]!.messages.filter(message => message.role === 'tool').at(-1)!.content)).toBe(delivered)
     expect(saves).toEqual([rawLog])
     expect(await readFile(join(h.root, 'original-log.txt'), 'utf8')).toBe(rawLog)
-    expect(admission.config.omitProbability.get()).toBe(0.9)
+    expect(admission.effectiveConfig.omitProbability.get()).toBe(0.9)
     expect(h.ctx.jev.isFeatureEnabled('skill-selection')).toBe(false)
     expect(h.ctx.jev.isFeatureEnabled('test-log-admission')).toBe(false)
     expect(h.received).toHaveLength(2)

@@ -9,7 +9,7 @@ import type { SelectionConfigValues } from '../selection-types.ts'
 import type { OutputAdmissionConfigValues } from '../output-admission-types.ts'
 import type { StageNavigationConfigValues } from '../stage-types.ts'
 import type {
-  JevActionStatus, JevConfigValues, JevConnectionIdentity, JevCredentialStatus, JevFeatureView, JevProbeResult, JevRecordDetail,
+  JevActionStatus, JevConfiguredModel, JevConfigValues, JevConnectionIdentity, JevCredentialStatus, JevFeatureView, JevProbeResult, JevRecordDetail,
   JevRecordFilter, JevRecordPage, JevRecordStatus, JevRecordSummary,
 } from '../types.ts'
 import { resolveConnectionIdentity } from '../types.ts'
@@ -26,6 +26,8 @@ export interface JevPageRemote {
   testConnection(connection: JevConnectionIdentity, signal: AbortSignal): Promise<JevProbeResult>
   getCredentialStatus(connection: JevConnectionIdentity): Promise<JevCredentialStatus>
   setCredential(connection: JevConnectionIdentity, value: string): Promise<JevCredentialStatus>
+  listConfiguredJevModels(): Promise<readonly JevConfiguredModel[]>
+  getJudgmentConnection(): Promise<JevConnectionIdentity>
 }
 
 /** Data and commands injected by the bundle registration. */
@@ -462,6 +464,7 @@ type ConnectionDraft = Omit<JevConfigValues, 'features' | 'timeoutMs'> & { timeo
 function connectionDraft(value: JevConfigValues): ConnectionDraft {
   return {
     baseUrl: value.baseUrl, model: value.model, credentialRef: value.credentialRef,
+    configuredJevModel: value.configuredJevModel === null || value.configuredJevModel === undefined ? null : { ...value.configuredJevModel },
     timeoutMs: String(value.timeoutMs), judgmentModel: value.judgmentModel ?? 'jev', lunaApi: value.lunaApi ?? 'openrouter',
     lunaOpenRouterBaseUrl: value.lunaOpenRouterBaseUrl ?? 'https://openrouter.ai/api/alpha/decisions',
     lunaOpenRouterCredentialRef: value.lunaOpenRouterCredentialRef ?? 'JEV_LUNA_OPENROUTER_API_KEY',
@@ -473,10 +476,10 @@ function connectionDraft(value: JevConfigValues): ConnectionDraft {
 const EMPTY_DRAFT = connectionDraft({ baseUrl: '', model: 'jev-latest', credentialRef: 'JEV_API_KEY', timeoutMs: 10000, features: {},
   judgmentModel: 'jev', lunaApi: 'openrouter', lunaOpenRouterBaseUrl: 'https://openrouter.ai/api/alpha/decisions',
   lunaOpenRouterCredentialRef: 'JEV_LUNA_OPENROUTER_API_KEY', lunaOpenAIBaseUrl: 'https://api.openai.com/v1/decisions',
-  lunaOpenAICredentialRef: 'JEV_LUNA_OPENAI_API_KEY' })
+  lunaOpenAICredentialRef: 'JEV_LUNA_OPENAI_API_KEY', configuredJevModel: null })
 
 function identityKey(connection: JevConnectionIdentity): string {
-  return JSON.stringify([connection.connectionId, connection.baseUrl, connection.model, connection.credentialRef, connection.timeoutMs])
+  return JSON.stringify([connection.connectionId, connection.baseUrl, connection.model, connection.credentialRef, connection.timeoutMs, connection.configuredProvider])
 }
 
 function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
@@ -492,6 +495,10 @@ function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
   const [featureLoading, setFeatureLoading] = useState(true)
   const [featureError, setFeatureError] = useState('')
   const [featureErrorLabel, setFeatureErrorLabel] = useState<'featureLoadFailed' | 'featureSaveFailed'>('featureLoadFailed')
+  const [configuredModels, setConfiguredModels] = useState<readonly JevConfiguredModel[]>([])
+  const [modelsLoading, setModelsLoading] = useState(false)
+  const [modelsError, setModelsError] = useState('')
+  const [savedConnection, setSavedConnection] = useState<JevConnectionIdentity | undefined>(undefined)
   const [saving, setSaving] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
   const [featureBusy, setFeatureBusy] = useState('')
@@ -508,6 +515,7 @@ function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
   const credentialGeneration = useRef(0)
   const keyGeneration = useRef(0)
   const probeGeneration = useRef(0)
+  const modelsGeneration = useRef(0)
 
   useEffect(() => {
     alive.current = true
@@ -517,6 +525,7 @@ function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
       credentialGeneration.current++
       keyGeneration.current++
       probeGeneration.current++
+      modelsGeneration.current++
       probeAbort.current?.abort()
     }
   }, [form, jev])
@@ -538,9 +547,9 @@ function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
   const dirty = current !== undefined && JSON.stringify(draft) !== JSON.stringify(connectionDraft(current))
   useEffect(() => { if (!dirty) editedConnection.current.clear() }, [dirty])
   const draftValues: JevConfigValues = { ...draft, timeoutMs: Number(draft.timeoutMs), features: current?.features ?? {} }
-  const displayedConnection = resolveConnectionIdentity(draftValues)
-  const savedConnection = current === undefined ? undefined : resolveConnectionIdentity({ ...current, ...connectionDraft(current), timeoutMs: current.timeoutMs })
-  const contextKey = JSON.stringify({ draft, savedConnection, dirty, status: snapshot.status })
+  const displayedModel = draft.judgmentModel === 'luna' ? resolveConnectionIdentity(draftValues).model : draft.configuredJevModel?.model ?? draft.model
+  const selectedConfiguredModel = configuredModels.find(model => model.provider === draft.configuredJevModel?.provider && model.model === draft.configuredJevModel?.model)
+  const contextKey = JSON.stringify({ draft, savedConnection, dirty, status: snapshot.status, models: configuredModels })
   const contextRef = useRef(contextKey)
   contextRef.current = contextKey
 
@@ -552,6 +561,21 @@ function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
     finally { if (alive.current) setFeatureLoading(false) }
   }, [jev, t])
   useEffect(() => { void loadFeatures() }, [loadFeatures])
+
+  const loadConfigured = useCallback(async () => {
+    const generation = ++modelsGeneration.current
+    setModelsLoading(true)
+    setModelsError('')
+    try {
+      const [models, connection] = await Promise.all([jev.listConfiguredJevModels(), jev.getJudgmentConnection()])
+      if (!alive.current || generation !== modelsGeneration.current) return
+      setConfiguredModels(models)
+      setSavedConnection(connection)
+    } catch {
+      if (alive.current && generation === modelsGeneration.current) { setModelsError(t('modelsLoadFailed')); setSavedConnection(undefined) }
+    } finally { if (alive.current && generation === modelsGeneration.current) setModelsLoading(false) }
+  }, [jev, t])
+  useEffect(() => { void loadConfigured() }, [loadConfigured, snapshot.value])
 
   // A completion can update only the exact saved connection still shown by this form.
   useEffect(() => {
@@ -668,6 +692,8 @@ function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
 
   const endpointField = draft.judgmentModel === 'jev' ? 'baseUrl' : draft.lunaApi === 'openrouter' ? 'lunaOpenRouterBaseUrl' : 'lunaOpenAIBaseUrl'
   const referenceField = draft.judgmentModel === 'jev' ? 'credentialRef' : draft.lunaApi === 'openrouter' ? 'lunaOpenRouterCredentialRef' : 'lunaOpenAICredentialRef'
+  const usesConfiguredJev = draft.judgmentModel === 'jev' && draft.configuredJevModel != null
+  const connectionDisabled = !snapshot.writable || saving || usesConfiguredJev
   return (
     <div className={css.panel}>
       <section className={css.section} aria-label={t('connection')}>
@@ -681,11 +707,21 @@ function SettingsPanel({ form, jev, notifySuccess, t }: PanelProps) {
             {draft.judgmentModel === 'luna' && <label className={css.field}><span>{t('lunaApi')}</span><select value={draft.lunaApi} disabled={!snapshot.writable || saving} onChange={event => { editConnection('lunaApi', event.target.value as JevConfigValues['lunaApi']) }}><option value="openrouter">{t('openRouter')}</option><option value="openai">{t('openAI')}</option></select></label>}
           </div>
           <div className={css.filters}>
-            <label className={css.field}><span>{t('baseUrl')}</span><input value={draft[endpointField]} disabled={!snapshot.writable || saving} onChange={event => { editConnection(endpointField, event.target.value) }} /></label>
-            <label className={css.field}><span>{t('model')}</span><input aria-label={t('model')} aria-describedby={draft.judgmentModel === 'luna' ? 'jev-luna-model-hint' : undefined} value={draft.judgmentModel === 'jev' ? draft.model : displayedConnection.model} readOnly={draft.judgmentModel === 'luna'} disabled={!snapshot.writable || saving} onChange={event => { if (draft.judgmentModel === 'jev') editConnection('model', event.target.value) }} />{draft.judgmentModel === 'luna' && <span id="jev-luna-model-hint" className={css.hint}>{t('lunaModelHint')}</span>}</label>
-            <label className={css.field}><span>{t('credentialRef')}</span><input value={draft[referenceField]} disabled={!snapshot.writable || saving} onChange={event => { editConnection(referenceField, event.target.value) }} /></label>
+            <label className={css.field}><span>{t('configuredJevModel')}</span><select aria-label={t('configuredJevModel')} value={usesConfiguredJev ? 'configured' : 'custom'} disabled={!snapshot.writable || saving || draft.judgmentModel !== 'jev'} onChange={event => {
+              const configured = event.target.value === 'configured'
+              const first = configuredModels[0]
+              editConnection('configuredJevModel', configured && first !== undefined ? { provider: first.provider, model: first.model } : null)
+            }}><option value="custom">{t('customJevModel')}</option><option value="configured" disabled={configuredModels.length === 0}>{t('configuredDshModel')}</option></select><span className={css.hint}>{t('configuredJevModelHint')}</span><Button size="sm" disabled={modelsLoading} onClick={() => { void loadConfigured() }}>{modelsLoading ? t('loading') : t('refreshModels')}</Button></label>
+            <label className={css.field}><span>{t('baseUrl')}</span><input value={usesConfiguredJev ? selectedConfiguredModel?.baseUrl ?? '' : draft[endpointField]} disabled={connectionDisabled} onChange={event => { editConnection(endpointField, event.target.value) }} /></label>
+            <label className={css.field}><span>{t('model')}</span>{usesConfiguredJev ? <select aria-label={t('model')} value={draft.configuredJevModel == null ? '' : `${draft.configuredJevModel.provider}\u0000${draft.configuredJevModel.model}`} disabled={!snapshot.writable || saving} onChange={event => {
+              const [provider, model] = event.target.value.split('\u0000')
+              const selected = configuredModels.find(item => item.provider === provider && item.model === model)
+              if (selected !== undefined) editConnection('configuredJevModel', { provider: selected.provider, model: selected.model })
+            }}>{configuredModels.map(model => <option key={`${model.provider}\u0000${model.model}`} value={`${model.provider}\u0000${model.model}`}>{model.providerName ? `${model.providerName} · ` : `${model.provider} · `}{model.name || model.model}</option>)}</select> : <input aria-label={t('model')} aria-describedby={draft.judgmentModel === 'luna' ? 'jev-luna-model-hint' : undefined} value={draft.judgmentModel === 'luna' ? displayedModel : draft.model} readOnly={draft.judgmentModel === 'luna'} disabled={!snapshot.writable || saving} onChange={event => { if (draft.judgmentModel === 'jev') editConnection('model', event.target.value) }} />}{draft.judgmentModel === 'luna' && <span id="jev-luna-model-hint" className={css.hint}>{t('lunaModelHint')}</span>}</label>
+            <label className={css.field}><span>{t('credentialRef')}</span><input value={usesConfiguredJev ? t('managedByDsh') : draft[referenceField]} disabled={connectionDisabled} onChange={event => { editConnection(referenceField, event.target.value) }} /></label>
             <label className={css.field}><span>{t('timeoutMs')}</span><input type="number" min="1" max="300000" step="1" value={draft.timeoutMs} disabled={!snapshot.writable || saving} onChange={event => { editConnection('timeoutMs', event.target.value) }} /></label>
           </div>
+          {draft.judgmentModel === 'jev' && <p className={css.hint}>{modelsError || configuredModels.length === 0 ? t('noConfiguredJevModels') : t('configuredJevModelHint')}</p>}
           <div className={css.actions}><Button variant="primary" disabled={!snapshot.writable || saving || !dirty} onClick={() => { void saveConnection() }}>{saving ? t('saving') : t('saveConnection')}</Button>{!snapshot.writable && <span className={css.hint}>{t('readOnly')}</span>}</div>
           {saveMessage && <p role="status" className={css.notice}>{saveMessage}</p>}
         </div>}
