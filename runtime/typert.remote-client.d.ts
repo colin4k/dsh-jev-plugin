@@ -5,15 +5,17 @@ import type {
   TypertRemoteMethod,
 } from '@deepseek-ai/dsh-typert-protocol'
 import type { StageAnalysisRecord, StageAnalysisRequest, StageBatchState, StageNavigationSnapshot } from '@dsh-jev/plugin/stage-types'
-import type { JevConnectionIdentity, JevCredentialStatus, JevFeatureView, JevProbeResult, JevRecordDetail, JevRecordFilter, JevRecordPage } from '@dsh-jev/plugin/types'
+import type { JevConfiguredModel, JevConnectionIdentity, JevCredentialStatus, JevFeatureView, JevProbeResult, JevRecordDetail, JevRecordFilter, JevRecordPage } from '@dsh-jev/plugin/types'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespace$6a6576 {
     cancelStageAnalysis: (batchId: string) => Promise<RemoteResult<void>>
     getCredentialStatus: (connection: JevConnectionIdentity) => Promise<RemoteResult<JevCredentialStatus>>
+    getJudgmentConnection: () => Promise<RemoteResult<JevConnectionIdentity>>
     getRecord: (id: string) => Promise<RemoteResult<JevRecordDetail | null>>
     getStageAnalysisRecord: (sessionId: string, stepId: string, recordId?: string) => Promise<RemoteResult<StageAnalysisRecord | null>>
     getStageNavigation: (sessionId: string, signal?: AbortSignal) => Promise<RemoteResult<StageNavigationSnapshot>>
+    listConfiguredJevModels: () => Promise<RemoteResult<readonly JevConfiguredModel[]>>
     listFeatures: () => Promise<RemoteResult<JevFeatureView[]>>
     listRecords: (filter: JevRecordFilter) => Promise<RemoteResult<JevRecordPage>>
     setCredential: (connection: JevConnectionIdentity, value: string) => Promise<RemoteResult<JevCredentialStatus>>
@@ -23,9 +25,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteMap {
     'jev/cancelStageAnalysis': (batchId: string) => Promise<RemoteResult<void>>
     'jev/getCredentialStatus': (connection: JevConnectionIdentity) => Promise<RemoteResult<JevCredentialStatus>>
+    'jev/getJudgmentConnection': () => Promise<RemoteResult<JevConnectionIdentity>>
     'jev/getRecord': (id: string) => Promise<RemoteResult<JevRecordDetail | null>>
     'jev/getStageAnalysisRecord': (sessionId: string, stepId: string, recordId?: string) => Promise<RemoteResult<StageAnalysisRecord | null>>
     'jev/getStageNavigation': (sessionId: string, signal?: AbortSignal) => Promise<RemoteResult<StageNavigationSnapshot>>
+    'jev/listConfiguredJevModels': () => Promise<RemoteResult<readonly JevConfiguredModel[]>>
     'jev/listFeatures': () => Promise<RemoteResult<JevFeatureView[]>>
     'jev/listRecords': (filter: JevRecordFilter) => Promise<RemoteResult<JevRecordPage>>
     'jev/setCredential': (connection: JevConnectionIdentity, value: string) => Promise<RemoteResult<JevCredentialStatus>>
@@ -40,9 +44,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 export declare const TYPERT_REMOTE: TypertRemoteInfo<{
   readonly 'jev/cancelStageAnalysis': TypertRemoteMethod<{ readonly 'batchId': string }, void>
   readonly 'jev/getCredentialStatus': TypertRemoteMethod<{ readonly 'connection': JevConnectionIdentity }, JevCredentialStatus>
+  readonly 'jev/getJudgmentConnection': TypertRemoteMethod<{  }, JevConnectionIdentity>
   readonly 'jev/getRecord': TypertRemoteMethod<{ readonly 'id': string }, JevRecordDetail | null>
   readonly 'jev/getStageAnalysisRecord': TypertRemoteMethod<{ readonly 'sessionId': string; readonly 'stepId': string; readonly 'recordId'?: string }, StageAnalysisRecord | null>
   readonly 'jev/getStageNavigation': TypertRemoteMethod<{ readonly 'sessionId': string }, StageNavigationSnapshot>
+  readonly 'jev/listConfiguredJevModels': TypertRemoteMethod<{  }, readonly JevConfiguredModel[]>
   readonly 'jev/listFeatures': TypertRemoteMethod<{  }, JevFeatureView[]>
   readonly 'jev/listRecords': TypertRemoteMethod<{ readonly 'filter': JevRecordFilter }, JevRecordPage>
   readonly 'jev/setCredential': TypertRemoteMethod<{ readonly 'connection': JevConnectionIdentity; readonly 'value': string }, JevCredentialStatus>

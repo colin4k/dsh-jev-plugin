@@ -1,4 +1,5 @@
 /** System One request serialization and complete response validation. */
+import type { ClassifierContext } from '@earendil-works/pi-ai';
 import type { JevConnectionId, JevNetworkRecord, JevRequest, JevResponse, JevUsage, Json } from './types.ts';
 /** A parsed response may contain overflowing numbers, including in nested metadata. */
 export declare function isJson(value: unknown): value is Json;
@@ -20,10 +21,18 @@ export declare class DecisionResponseError extends TypeError {
     readonly code: 'REFUSAL' | 'INVALID_RESPONSE';
     constructor(code: 'REFUSAL' | 'INVALID_RESPONSE', message: string);
 }
+/** pi-ai classifiers require an object state and textual question criteria. */
+export declare function classifierContext(request: JevRequest): ClassifierContext;
 /** Encode complete business input for the explicitly selected Decisions protocol. */
 export declare function protocolBody(connectionId: JevConnectionId, model: string, request: JevRequest): Json;
 /** Read known counts independently of answer validation so refusals retain usage. */
 export declare function knownUsage(raw: unknown): JevUsage | undefined;
+/** Validate pi-ai's normalized classifier result, independently of its HTTP envelope. */
+export declare function parseClassifierResponse(raw: unknown, request: JevRequest): {
+    response: JevResponse;
+    usage?: JevUsage;
+    raw: Json;
+};
 /** Decode the provider's original response directly into the existing business answers. */
 export declare function parseProtocolResponse(raw: unknown, request: JevRequest, connectionId?: JevConnectionId): {
     response: JevResponse;

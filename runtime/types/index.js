@@ -40,6 +40,7 @@ import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol';
 import { JevAdapter, JEV_PROVIDER } from "./adapter.js";
 import { JevLedger } from "./ledger.js";
 import { aggregateUsage, replayNetworkResponses, validateRequest } from "./wire.js";
+import { listConfiguredJevModels, providerProfiles, resolveConfiguredJevModel } from "./configured-models.js";
 import { resolveConnectionIdentity } from "./types.js";
 export { JEV_PROVIDER } from "./adapter.js";
 /** Stable failure code without provider payload or credential text. */
@@ -67,6 +68,10 @@ export const Config = s.object({
     model: s.string().pattern(/^[^\s]+$/).default('jev-latest').volatile(),
     credentialRef: s.string().pattern(/^[A-Za-z_][A-Za-z0-9_]*$/).default('JEV_API_KEY').volatile(),
     timeoutMs: s.number().step(1).min(1).max(300_000).default(10_000).volatile(),
+    configuredJevModel: s.union([s.object({
+            provider: s.string().pattern(/^[^\s]+$/),
+            model: s.string().pattern(/^[^\s]+$/),
+        }), s.const(null)]).default(null).volatile(),
     features: s.dict(s.boolean()).default({}).volatile(),
     judgmentModel: s.union(['jev', 'luna']).default('jev').volatile(),
     lunaApi: s.union(['openrouter', 'openai']).default('openrouter').volatile(),
@@ -97,6 +102,8 @@ let JevService = (() => {
     let _startStageAnalysis_decorators;
     let _cancelStageAnalysis_decorators;
     let _getStageAnalysisRecord_decorators;
+    let _listConfiguredJevModels_decorators;
+    let _getJudgmentConnection_decorators;
     let _getCredentialStatus_decorators;
     let _setCredential_decorators;
     let _testConnection_decorators;
@@ -110,6 +117,8 @@ let JevService = (() => {
             _startStageAnalysis_decorators = [Remote('startStageAnalysis')];
             _cancelStageAnalysis_decorators = [Remote('cancelStageAnalysis')];
             _getStageAnalysisRecord_decorators = [Remote('getStageAnalysisRecord')];
+            _listConfiguredJevModels_decorators = [Remote('listConfiguredJevModels')];
+            _getJudgmentConnection_decorators = [Remote('getJudgmentConnection')];
             _getCredentialStatus_decorators = [Remote('getCredentialStatus')];
             _setCredential_decorators = [Remote('setCredential')];
             _testConnection_decorators = [Remote('testConnection')];
@@ -120,6 +129,8 @@ let JevService = (() => {
             __esDecorate(this, null, _startStageAnalysis_decorators, { kind: "method", name: "startStageAnalysis", static: false, private: false, access: { has: obj => "startStageAnalysis" in obj, get: obj => obj.startStageAnalysis }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _cancelStageAnalysis_decorators, { kind: "method", name: "cancelStageAnalysis", static: false, private: false, access: { has: obj => "cancelStageAnalysis" in obj, get: obj => obj.cancelStageAnalysis }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _getStageAnalysisRecord_decorators, { kind: "method", name: "getStageAnalysisRecord", static: false, private: false, access: { has: obj => "getStageAnalysisRecord" in obj, get: obj => obj.getStageAnalysisRecord }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _listConfiguredJevModels_decorators, { kind: "method", name: "listConfiguredJevModels", static: false, private: false, access: { has: obj => "listConfiguredJevModels" in obj, get: obj => obj.listConfiguredJevModels }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _getJudgmentConnection_decorators, { kind: "method", name: "getJudgmentConnection", static: false, private: false, access: { has: obj => "getJudgmentConnection" in obj, get: obj => obj.getJudgmentConnection }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _getCredentialStatus_decorators, { kind: "method", name: "getCredentialStatus", static: false, private: false, access: { has: obj => "getCredentialStatus" in obj, get: obj => obj.getCredentialStatus }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _setCredential_decorators, { kind: "method", name: "setCredential", static: false, private: false, access: { has: obj => "setCredential" in obj, get: obj => obj.setCredential }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _testConnection_decorators, { kind: "method", name: "testConnection", static: false, private: false, access: { has: obj => "testConnection" in obj, get: obj => obj.testConnection }, metadata: _metadata }, null, _instanceExtraInitializers);
@@ -136,6 +147,11 @@ let JevService = (() => {
         disposing = false;
         featureListeners = new Set();
         stageNavigation;
+        configuredProviders = {};
+        configuredModels = [];
+        configuredConnection;
+        configuredModel;
+        configuredRefresh;
         constructor(ctx, config) {
             super(ctx, 'jev');
             this.config = config;
@@ -152,16 +168,28 @@ let JevService = (() => {
             this.ctx.effect(() => this.ctx.llm.registerAdapter([JEV_PROVIDER], this.adapter), 'jev.adapter');
             this.ctx.effect(() => this.ctx.settings.configure({ auto: false }, this.ctx.fiber), 'jev.settings');
             let features = JSON.stringify(this.config.features.get());
+            let configuredSelection = JSON.stringify(this.config.configuredJevModel.get());
+            const refreshConfigured = () => {
+                if (this.disposing)
+                    return;
+                void this.refreshConfiguredModels().catch(() => { });
+            };
             this.ctx.on('loader/volatile-update', () => {
                 const next = this.config.features.get();
                 const identity = JSON.stringify(next);
-                if (identity === features)
-                    return;
-                features = identity;
-                const snapshot = Object.freeze({ ...next });
-                for (const listener of this.featureListeners)
-                    listener(snapshot);
+                if (identity !== features) {
+                    features = identity;
+                    const snapshot = Object.freeze({ ...next });
+                    for (const listener of this.featureListeners)
+                        listener(snapshot);
+                }
+                const selection = JSON.stringify(this.config.configuredJevModel.get());
+                if (selection !== configuredSelection) {
+                    configuredSelection = selection;
+                    refreshConfigured();
+                }
             });
+            this.ctx.on('settings/document-updated', refreshConfigured);
         }
         records() {
             if (this.ledger === undefined)
@@ -220,9 +248,53 @@ let JevService = (() => {
         getStageAnalysisRecord(sessionId, stepId, recordId) {
             return this.stages().detail(sessionId, stepId, recordId);
         }
+        /** Refresh the non-secret catalog from DSH's current pi-ai provider settings. */
+        async refreshConfiguredModels() {
+            if (this.configuredRefresh !== undefined)
+                return this.configuredRefresh;
+            const refresh = (async () => {
+                const descriptors = typeof this.ctx.settings.describe === 'function'
+                    ? await this.ctx.settings.describe({ redactSecrets: true }) : [];
+                const descriptor = descriptors.find(item => item.ns === 'llm-pi-ai');
+                this.configuredProviders = providerProfiles(descriptor?.value);
+                this.configuredModels = listConfiguredJevModels(this.configuredProviders);
+                const ref = this.config.configuredJevModel.get();
+                const resolved = ref == null ? undefined : resolveConfiguredJevModel(this.configuredProviders, ref);
+                this.configuredModel = resolved;
+                this.configuredConnection = ref == null ? undefined : resolveConnectionIdentity(this.configValues(), 'jev-configured', resolved === undefined ? undefined : {
+                    connectionId: 'jev-configured', baseUrl: resolved.baseUrl, model: resolved.model,
+                    credentialRef: resolved.credentialRef, timeoutMs: this.config.timeoutMs.get(), configuredProvider: resolved.provider,
+                });
+            })();
+            this.configuredRefresh = refresh;
+            try {
+                await refresh;
+            }
+            finally {
+                if (this.configuredRefresh === refresh)
+                    this.configuredRefresh = undefined;
+            }
+        }
+        /** List configured classifier options without credentials or request headers. */
+        async listConfiguredJevModels() {
+            await this.refreshConfiguredModels();
+            return this.configuredModels;
+        }
+        /** Return the current identity after refreshing configured provider settings. */
+        async getJudgmentConnection() {
+            await this.refreshConfiguredModels();
+            return this.judgmentConnectionIdentity();
+        }
         /** Report credential presence, source, and writability without its value. */
         async getCredentialStatus(connection) {
+            await this.refreshConfiguredModels();
             const identity = this.savedConnection(connection);
+            if (identity.connectionId === 'jev-configured') {
+                if (!identity.credentialRef)
+                    return { connection: identity, configured: false, writable: false };
+                const info = await this.ctx.credentials.describe(credentialRef(identity.credentialRef));
+                return { connection: identity, configured: info.configured, writable: false, ...info.source === undefined ? {} : { source: info.source } };
+            }
             const info = await this.ctx.credentials.describe(credentialRef(identity.credentialRef));
             return { connection: identity, configured: info.configured, writable: info.writable, ...info.source === undefined ? {} : { source: info.source } };
         }
@@ -230,13 +302,17 @@ let JevService = (() => {
         async setCredential(connection, value) {
             if (value.trim().length === 0)
                 throw new JevError('INVALID_CREDENTIAL', 'Jev key must not be blank');
+            await this.refreshConfiguredModels();
             const identity = this.savedConnection(connection);
+            if (identity.connectionId === 'jev-configured')
+                throw new JevError('CREDENTIAL_MANAGED_BY_DSH', 'Configured model credentials are managed in DSH model settings');
             await this.ctx.credentials.set(credentialRef(identity.credentialRef), value.trim());
             const info = await this.ctx.credentials.describe(credentialRef(identity.credentialRef));
             return { connection: identity, configured: info.configured, writable: info.writable, ...info.source === undefined ? {} : { source: info.source } };
         }
         /** Run one fixed diagnostic without a business feature or user state. */
         async testConnection(connection, signal) {
+            await this.refreshConfiguredModels();
             const identity = this.savedConnection(connection, true);
             return this.runActive(signal, async (lifetime) => {
                 const started = Date.now();
@@ -431,20 +507,21 @@ let JevService = (() => {
         }
         configValues() {
             return { baseUrl: this.config.baseUrl.get(), model: this.config.model.get(), credentialRef: this.config.credentialRef.get(),
-                timeoutMs: this.config.timeoutMs.get(), features: this.config.features.get(),
+                timeoutMs: this.config.timeoutMs.get(), configuredJevModel: this.config.configuredJevModel.get(), features: this.config.features.get(),
                 judgmentModel: this.config.judgmentModel.get(), lunaApi: this.config.lunaApi.get(),
                 lunaOpenRouterBaseUrl: this.config.lunaOpenRouterBaseUrl.get(), lunaOpenRouterCredentialRef: this.config.lunaOpenRouterCredentialRef.get(),
                 lunaOpenAIBaseUrl: this.config.lunaOpenAIBaseUrl.get(), lunaOpenAICredentialRef: this.config.lunaOpenAICredentialRef.get() };
         }
         connectionIdentity(id) {
-            return resolveConnectionIdentity(this.configValues(), id);
+            return resolveConnectionIdentity(this.configValues(), id, this.configuredConnection);
         }
         savedConnection(expected, active = false) {
-            if (!['jev', 'luna-openrouter', 'luna-openai'].includes(expected.connectionId))
+            if (!['jev', 'jev-configured', 'luna-openrouter', 'luna-openai'].includes(expected.connectionId))
                 throw new JevError('CONNECTION_CHANGED', 'Refresh the saved judgment connection');
             const identity = this.connectionIdentity(active ? undefined : expected.connectionId);
             if (expected.connectionId !== identity.connectionId || expected.baseUrl !== identity.baseUrl || expected.model !== identity.model
-                || expected.credentialRef !== identity.credentialRef || expected.timeoutMs !== identity.timeoutMs) {
+                || expected.credentialRef !== identity.credentialRef || expected.timeoutMs !== identity.timeoutMs
+                || expected.configuredProvider !== identity.configuredProvider) {
                 throw new JevError('CONNECTION_CHANGED', 'The saved judgment connection changed; refresh before continuing');
             }
             return identity;
@@ -457,7 +534,7 @@ let JevService = (() => {
         }
         /** All saved references must be checked before historical input is released to a provider. */
         stageConnections() {
-            return ['jev', 'luna-openrouter', 'luna-openai'].map(id => this.connectionIdentity(id));
+            return ['jev', 'jev-configured', 'luna-openrouter', 'luna-openai'].map(id => this.connectionIdentity(id));
         }
         /** Current saved connection without authentication values. */
         judgmentConnectionIdentity() {
@@ -472,9 +549,12 @@ let JevService = (() => {
             catch {
                 throw new JevError('INVALID_INPUT', 'Jev request must contain valid JSON state and questions');
             }
+            if (this.config.configuredJevModel.get() != null || expectedConnection?.connectionId === 'jev-configured')
+                await this.refreshConfiguredModels();
             const identity = expectedConnection === undefined ? this.connectionIdentity() : this.savedConnection(expectedConnection, true);
             const attempt = await this.records().startAttempt(operationId, snapshot, {
                 baseUrl: identity.baseUrl, model: identity.model, credentialRef: identity.credentialRef, connectionId: identity.connectionId,
+                ...identity.configuredProvider === undefined ? {} : { configuredProvider: identity.configuredProvider },
             }).catch(() => { throw new JevError('LOG_WRITE_FAILED', 'Jev input could not be saved; no request was sent'); });
             let rawResponse;
             let response;
@@ -485,13 +565,19 @@ let JevService = (() => {
             const signal = AbortSignal.any([timeout, ...outerSignal === undefined ? [] : [outerSignal]]);
             try {
                 preflight?.(snapshot);
-                if (!identity.baseUrl || !identity.model || !identity.credentialRef) {
+                if (!identity.baseUrl || !identity.model || !identity.credentialRef
+                    || identity.connectionId === 'jev-configured' && (this.configuredModel?.model !== identity.model
+                        || this.configuredModel.provider !== identity.configuredProvider)) {
                     throw new JevError('CONNECTION_MISSING', 'Jev service address, model, or credential reference is missing');
                 }
                 const key = await this.untilAbort(this.ctx.credentials.resolve(credentialRef(identity.credentialRef)), signal);
                 if (key === undefined)
                     throw new JevError('CREDENTIAL_MISSING', 'Jev credential is not configured');
-                const connection = { ...identity, apiKey: key.value };
+                const connection = { ...identity, apiKey: key.value,
+                    ...identity.connectionId === 'jev-configured' && this.configuredModel !== undefined ? {
+                        classifier: this.configuredModel.classifier,
+                        ...this.configuredModel.headers === undefined ? {} : { providerHeaders: this.configuredModel.headers },
+                    } : {} };
                 const issued = this.adapter.issue(snapshot, connection, featureId === undefined ? undefined : () => this.isEnabled(featureId), records => this.records().saveNetwork(operationId, attempt.id, records));
                 networkRecords = issued.records;
                 try {

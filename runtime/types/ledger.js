@@ -57,7 +57,7 @@ const usageSchema = z.object({ inputTokens: z.number().int().nonnegative().optio
 const networkSchema = z.object({
     id: nonempty, questionIds: z.array(nonempty).min(1), requestBody: jsonSchema,
     startedAt: nonempty, dispatchedAt: nonempty.optional(), settledAt: nonempty.optional(), status: z.enum(['pending', 'succeeded', 'failed']),
-    httpStatus: z.number().int().optional(), rawResponseText: z.string().optional(), rawResponse: jsonSchema.optional(),
+    httpStatus: z.number().int().optional(), rawResponseText: z.string().optional(), rawResponse: jsonSchema.optional(), classifierResult: jsonSchema.optional(),
     returnedModel: z.string().optional(), requestId: z.string().optional(), usage: usageSchema.optional(), failure: failureSchema.optional(),
 });
 const attemptSchema = z.object({
@@ -76,7 +76,8 @@ const attemptSchema = z.object({
             }
         }),
         model: z.string(), credentialRef: z.string().regex(/^(?:$|[A-Za-z_][A-Za-z0-9_]*)$/),
-        connectionId: z.enum(['jev', 'luna-openrouter', 'luna-openai']).optional(),
+        connectionId: z.enum(['jev', 'jev-configured', 'luna-openrouter', 'luna-openai']).optional(),
+        configuredProvider: nonempty.optional(),
     }),
     request: requestSchema, status: statusSchema,
     rawResponse: jsonSchema.optional(), response: z.object({ answers: z.array(answerSchema) }).optional(),

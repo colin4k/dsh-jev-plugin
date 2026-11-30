@@ -4,6 +4,7 @@ import s from '@deepseek-ai/schemastery';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { JevError } from "./index.js";
 import { routingContextProjection, selectRoutingContext } from "./interjection-context.js";
+import { rootAgents } from "./root-agents.js";
 export const Config = s.object({
     contextChars: s.number().step(1).min(1).max(1_000_000).default(12_000),
     messageChars: s.number().step(1).min(1).max(1_000_000).default(24_000),
@@ -24,7 +25,7 @@ export function apply(ctx, config) {
     const background = new Set();
     let projection;
     let stopping = false;
-    const live = (agent) => ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+    const live = (agent) => ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
     const pending = (state, id) => [...state.agent.inbox.nextStep, ...state.agent.inbox.nextTurn].find(message => message.id === id);
     function mutate(state, callback) { state.internal++; try {
         return callback();
@@ -312,13 +313,13 @@ export function apply(ctx, config) {
         for (const entry of state.entries.values())
             entry.controller.abort(); states.delete(agent); });
     ctx.effect(() => ctx.jev.onFeatureStateChange(features => {
-        for (const agent of ctx.agents.roots()) {
+        for (const agent of rootAgents(ctx.agents)) {
             const state = initialize(agent);
             if (state.enabled !== (features[FEATURE] === true) || state.markerFailed)
                 mode(state, features[FEATURE] === true, agent.status === 'running');
         }
     }));
-    for (const agent of ctx.agents.roots())
+    for (const agent of rootAgents(ctx.agents))
         initialize(agent);
     ctx.on('agent/inbox/inserted', ({ agent, message }) => {
         if (!live(agent) || message.source.kind !== 'user')

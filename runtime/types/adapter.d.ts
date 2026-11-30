@@ -1,8 +1,11 @@
 import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm';
+import type { ClassifierApi, ClassifierModel, ProviderHeaders } from '@earendil-works/pi-ai';
 import type { JevConnectionIdentity, JevNetworkRecord, JevRequest } from './types.ts';
 export declare const JEV_PROVIDER = "jev-system-one";
 export interface JevConnection extends JevConnectionIdentity {
     apiKey: string;
+    classifier?: ClassifierModel<ClassifierApi>;
+    providerHeaders?: ProviderHeaders;
 }
 /** The adapter never advertises a chat model and rejects calls lacking a service-issued nonce. */
 export declare class JevAdapter extends LlmAdapter {
@@ -14,7 +17,10 @@ export declare class JevAdapter extends LlmAdapter {
     };
     stream(options: GenerateOptions): AsyncIterable<StreamChunk>;
     private save;
+    private capture;
+    private httpFailure;
     private exchange;
+    private classifyExchange;
     private envelope;
 }
 //# sourceMappingURL=adapter.d.ts.map

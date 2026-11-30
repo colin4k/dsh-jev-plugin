@@ -5,7 +5,7 @@ import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { Agent } from '@deepseek-ai/dsh-agent/types';
 import type { StageNavigationManager } from './stage-navigation.ts';
 import type { StageAnalysisRecord, StageAnalysisRequest, StageBatchState, StageNavigationSnapshot } from './stage-types.ts';
-import type { JevActionReceipt, JevCredentialStatus, JevFeatureDefinition, JevFeatureView, JevOperationLink, JevProbeResult, JevRecordDetail, JevRecordFilter, JevRecordPage, JevRequest, JevResponse, JevConfigValues, JevConnectionId, JevConnectionIdentity } from './types.ts';
+import type { JevActionReceipt, JevCredentialStatus, JevFeatureDefinition, JevFeatureView, JevOperationLink, JevProbeResult, JevRecordDetail, JevRecordFilter, JevRecordPage, JevRequest, JevResponse, JevConfigValues, JevConfiguredModel, JevConnectionId, JevConnectionIdentity, JevModelRef } from './types.ts';
 export type * from './types.ts';
 export type * from './stage-types.ts';
 export { JEV_PROVIDER } from './adapter.ts';
@@ -15,6 +15,7 @@ export interface Config {
     model: Volatile<string>;
     credentialRef: Volatile<string>;
     timeoutMs: Volatile<number>;
+    configuredJevModel: Volatile<JevModelRef | null>;
     features: Volatile<Record<string, boolean>>;
     judgmentModel: Volatile<'jev' | 'luna'>;
     lunaApi: Volatile<'openrouter' | 'openai'>;
@@ -104,6 +105,11 @@ export declare class JevService extends TypertRemoteService {
     private disposing;
     private readonly featureListeners;
     private stageNavigation?;
+    private configuredProviders;
+    private configuredModels;
+    private configuredConnection?;
+    private configuredModel?;
+    private configuredRefresh?;
     constructor(ctx: Context, config: Config);
     protected [Service.init](): Promise<void>;
     private records;
@@ -126,6 +132,12 @@ export declare class JevService extends TypertRemoteService {
     cancelStageAnalysis(batchId: string): Promise<void>;
     /** Load exact persisted input and raw Jev answer for one selected step. */
     getStageAnalysisRecord(sessionId: string, stepId: string, recordId?: string): Promise<StageAnalysisRecord | null>;
+    /** Refresh the non-secret catalog from DSH's current pi-ai provider settings. */
+    refreshConfiguredModels(): Promise<void>;
+    /** List configured classifier options without credentials or request headers. */
+    listConfiguredJevModels(): Promise<readonly JevConfiguredModel[]>;
+    /** Return the current identity after refreshing configured provider settings. */
+    getJudgmentConnection(): Promise<JevConnectionIdentity>;
     /** Report credential presence, source, and writability without its value. */
     getCredentialStatus(connection: JevConnectionIdentity): Promise<JevCredentialStatus>;
     /** Save or replace the current profile's configured credential reference. */

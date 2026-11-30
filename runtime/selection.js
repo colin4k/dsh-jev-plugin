@@ -1,4 +1,5 @@
-import { n as JevError } from "./types-C7tdD45m.js";
+import { n as JevError } from "./types-BIw7Whhy.js";
+import { t as rootAgents } from "./root-agents-7gmipn1A.js";
 import s from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
@@ -22,7 +23,7 @@ function positive(value, name) {
 	return value;
 }
 function liveRoot(ctx, agent) {
-	return agent !== void 0 && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+	return agent !== void 0 && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
 }
 /** Use the native live directory when available; legacy providers receive the Session's original directory or their default. */
 async function skillDirectory(ctx, agent, signal) {

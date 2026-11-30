@@ -4,8 +4,132 @@ import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import { LlmAdapter, LlmError, attributionHeaders } from "@deepseek-ai/dsh-llm";
+import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { defineDomain, domainTable } from "@deepseek-ai/dsh-storage-domain";
 import { z } from "zod";
+//#region packages/jev/lib/types/configured-models.js
+let catalog;
+function models() {
+	catalog ??= builtinModels();
+	return catalog;
+}
+/** Shared registry used to invoke the built-in classifier implementation. */
+function configuredModelStore() {
+	return models();
+}
+function record$1(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/** Keep aliases such as `opencodego`/`opencode-go` comparable without leaking profile data. */
+function providerProfiles(value) {
+	if (!record$1(value)) return {};
+	const providers = record$1(value.providers) ? value.providers : value;
+	return Object.fromEntries(Object.entries(providers).filter(([, profile]) => record$1(profile)));
+}
+function isJevModel(id, name = "") {
+	return /(?:^|[/:_\s-])jev(?:$|[/:_\s.-])/i.test(id) || /\bjev\b/i.test(name);
+}
+function text$1(value, fallback = "") {
+	return typeof value === "string" ? value.trim() : fallback;
+}
+function safeHeaders(value) {
+	if (!record$1(value)) return void 0;
+	const entries = Object.entries(value).filter((entry) => typeof entry[1] === "string" || entry[1] === null);
+	return entries.length === 0 ? void 0 : Object.fromEntries(entries);
+}
+function normalizedId(value) {
+	return value.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+}
+function normalizedUrl(value) {
+	try {
+		return new URL(value).toString().replace(/\/$/, "");
+	} catch {
+		return value.replace(/\/$/, "");
+	}
+}
+function preferredProvider(id, profile) {
+	const providers = models().getProviders();
+	const baseURL = normalizedUrl(text$1(profile.baseURL));
+	return providers.find((provider) => provider.id === id) ?? providers.find((provider) => normalizedId(provider.id) === normalizedId(id)) ?? providers.find((provider) => baseURL && provider.baseUrl && normalizedUrl(provider.baseUrl) === baseURL) ?? models().getProvider("typesafe");
+}
+function classifiers(provider) {
+	return models().getModelsOfType("classifier", provider?.id).filter((model) => isJevModel(model.id, model.name));
+}
+function templateFor(modelId, provider) {
+	return classifiers(provider).find((model) => model.id === modelId) ?? models().getModelsOfType("classifier").find((model) => model.id === modelId && isJevModel(model.id, model.name)) ?? classifiers(models().getProvider("typesafe"))[0];
+}
+function entries(id, profile) {
+	const provider = preferredProvider(id, profile);
+	const headers = {
+		...provider?.headers,
+		...safeHeaders(profile.headers)
+	};
+	const configuredModels = Array.isArray(profile.models) ? profile.models : classifiers(provider);
+	const seen = /* @__PURE__ */ new Set();
+	const result = [];
+	for (const value of configuredModels) {
+		if (!record$1(value)) continue;
+		const model = text$1(value.id);
+		const name = text$1(value.name, model);
+		if (!model || seen.has(model) || !isJevModel(model, name)) continue;
+		seen.add(model);
+		const template = templateFor(model, provider);
+		const baseUrl = text$1(profile.baseURL) || template.baseUrl || provider?.baseUrl || "";
+		result.push({
+			provider: id,
+			model,
+			name,
+			providerName: text$1(profile.displayName, id),
+			baseUrl,
+			credentialRef: text$1(profile.apiKeyEnv),
+			...Object.keys(headers).length === 0 ? {} : { headers },
+			classifier: {
+				...template,
+				id: model,
+				name,
+				baseUrl,
+				provider: template.provider
+			}
+		});
+	}
+	return result;
+}
+/** List non-secret classifier options; profile headers and credential values never leave this module. */
+function listConfiguredJevModels(value) {
+	return Object.entries(providerProfiles(value)).flatMap(([provider, profile]) => entries(provider, profile).map(({ classifier: _classifier, credentialRef: _credentialRef, headers: _headers, ...entry }) => entry));
+}
+/** Resolve one saved reference against the latest redacted DSH model settings. */
+function resolveConfiguredJevModel(value, ref) {
+	const provider = ref.provider.trim();
+	const model = ref.model.trim();
+	const profile = providerProfiles(value)[provider];
+	return profile === void 0 ? void 0 : entries(provider, profile).find((entry) => entry.model === model);
+}
+//#endregion
+//#region packages/jev/lib/types/types.js
+/** Public Jev judgment, operation, and safe Remote data types. */
+function isJevConnectionId(id) {
+	return id === "jev" || id === "jev-configured";
+}
+/** Resolve the explicitly selected protocol; custom URLs do not change its identity. */
+function resolveConnectionIdentity(values, id, configured) {
+	const connectionId = id ?? (values.judgmentModel === "luna" ? `luna-${values.lunaApi}` : values.configuredJevModel === null || values.configuredJevModel === void 0 ? "jev" : "jev-configured");
+	const baseUrl = connectionId === "jev-configured" ? configured?.baseUrl ?? "" : connectionId === "jev" ? values.baseUrl : connectionId === "luna-openrouter" ? values.lunaOpenRouterBaseUrl : values.lunaOpenAIBaseUrl;
+	let safeUrl = "";
+	try {
+		const url = new URL(baseUrl.trim());
+		if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password && !url.search && !url.hash) safeUrl = url.toString();
+	} catch {}
+	return {
+		connectionId,
+		baseUrl: safeUrl,
+		model: connectionId === "jev-configured" ? configured?.model ?? values.configuredJevModel?.model.trim() ?? "" : connectionId === "jev" ? values.model.trim() : connectionId === "luna-openrouter" ? "openai/gpt-6-luna-decisions" : "gpt-6-luna",
+		credentialRef: (connectionId === "jev-configured" ? configured?.credentialRef ?? "" : connectionId === "jev" ? values.credentialRef : connectionId === "luna-openrouter" ? values.lunaOpenRouterCredentialRef : values.lunaOpenAICredentialRef).trim(),
+		timeoutMs: values.timeoutMs,
+		...connectionId === "jev-configured" ? { configuredProvider: configured?.configuredProvider ?? values.configuredJevModel?.provider.trim() ?? "" } : {}
+	};
+}
+//#endregion
 //#region packages/jev/lib/types/wire.js
 function record(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -156,9 +280,40 @@ var DecisionResponseError = class extends TypeError {
 function text(value) {
 	return typeof value === "string" ? value : JSON.stringify(value);
 }
+function classifierText(value) {
+	return typeof value === "string" ? value : value === null ? "" : JSON.stringify(value);
+}
+/** pi-ai classifiers require an object state and textual question criteria. */
+function classifierContext(request) {
+	validateRequest(request);
+	if (!record(request.state)) throw new TypeError("Configured Jev classifiers require an object state");
+	return {
+		state: request.state,
+		questions: Object.fromEntries(request.questions.map((question) => {
+			if (question.kind === "choice") return [question.id, {
+				type: "choice",
+				instructions: classifierText(question.prompt),
+				criteria: Object.fromEntries(question.options.map((option) => [option.id, classifierText(option.description)]))
+			}];
+			if (question.kind === "score") return [question.id, {
+				type: "score",
+				instructions: classifierText(question.prompt),
+				criteria: question.levels.map(classifierText)
+			}];
+			return [question.id, {
+				type: "bool",
+				instructions: classifierText(question.prompt),
+				criteria: {
+					true: classifierText(question.criteria?.true ?? null),
+					false: classifierText(question.criteria?.false ?? null)
+				}
+			}];
+		}))
+	};
+}
 /** Encode complete business input for the explicitly selected Decisions protocol. */
 function protocolBody(connectionId, model, request) {
-	if (connectionId === "jev") return wireBody(model, request);
+	if (isJevConnectionId(connectionId)) return wireBody(model, request);
 	if (connectionId === "luna-openrouter") {
 		validateRequest(request);
 		return {
@@ -258,8 +413,62 @@ function nativeProbabilities(value, question) {
 	if (Object.keys(result).length !== allowed.length) throw new TypeError("Decision probabilities are incomplete");
 	return Object.fromEntries(allowed.map((key) => [key, result[key]]));
 }
+function classifierUsage(raw) {
+	if (!record(raw.usage)) return void 0;
+	const input = raw.usage.input;
+	const output = raw.usage.output;
+	const count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+	if (!count(input) && !count(output)) return void 0;
+	return {
+		...count(input) ? { inputTokens: input } : {},
+		...count(output) ? { outputTokens: output } : {}
+	};
+}
+/** Validate pi-ai's normalized classifier result, independently of its HTTP envelope. */
+function parseClassifierResponse(raw, request) {
+	if (!isJson$1(raw) || !record(raw) || raw.stopReason !== "stop" || !record(raw.answers)) throw new TypeError("Configured classifier did not complete a typed answer");
+	const classifierAnswers = raw.answers;
+	if (Object.keys(classifierAnswers).length !== request.questions.length) throw new TypeError("Configured classifier returned missing or extra answers");
+	const answers = request.questions.map((question) => {
+		const value = classifierAnswers[question.id];
+		if (!record(value) || value.type !== (question.kind === "noul" ? "bool" : question.kind)) throw new TypeError(`Configured classifier answer ${question.id} has the wrong type`);
+		if (question.kind === "choice") {
+			if (typeof value.choice !== "string" || !question.options.some((option) => option.id === value.choice) || !probability$1(value.confidence)) throw new TypeError(`Configured classifier choice ${question.id} is invalid`);
+			const probabilities = parseProbabilities(value.probabilities, question.options.map((option) => option.id), question.id);
+			return {
+				id: question.id,
+				kind: "choice",
+				optionId: value.choice,
+				...probabilities === void 0 ? {} : { probabilities },
+				confidence: value.confidence
+			};
+		}
+		if (question.kind === "score") {
+			if (typeof value.score !== "number" || !Number.isFinite(value.score) || value.score < 0 || value.score > question.levels.length - 1 || !probability$1(value.confidence)) throw new TypeError(`Configured classifier score ${question.id} is invalid`);
+			return {
+				id: question.id,
+				kind: "score",
+				value: value.score,
+				confidence: value.confidence
+			};
+		}
+		if (!probability$1(value.probability)) throw new TypeError(`Configured classifier bool ${question.id} is invalid`);
+		return {
+			id: question.id,
+			kind: "noul",
+			probability: value.probability
+		};
+	});
+	const usage = classifierUsage(raw);
+	return {
+		response: { answers },
+		...usage === void 0 ? {} : { usage },
+		raw
+	};
+}
 /** Decode the provider's original response directly into the existing business answers. */
 function parseProtocolResponse(raw, request, connectionId = "jev") {
+	if (connectionId === "jev-configured") return parseClassifierResponse(raw, request);
 	if (connectionId !== "luna-openai") return parseWireResponse(raw, request);
 	if (!isJson$1(raw) || !record(raw) || !Array.isArray(raw.answers)) throw new TypeError("Decision response has no answers array");
 	if (raw.answers.length !== request.questions.length) throw new TypeError("Decision response has missing or extra answers");
@@ -332,9 +541,18 @@ function replayNetworkResponses(request, records, connectionId) {
 		};
 		const model = exchange.requestBody.model ?? "";
 		const originalBody = JSON.stringify(exchange.requestBody);
-		if (JSON.stringify(protocolBody(connectionId, model, part)) !== originalBody && (connectionId !== "jev" || JSON.stringify(systemOneBody(model, part, false)) !== originalBody)) throw new TypeError("Decision network input differs from business input");
+		const configured = connectionId === "jev-configured";
+		if (configured) {
+			const context = classifierContext(part);
+			const questions = Object.fromEntries(Object.entries(context.questions).map(([id, question]) => [id, question.type === "bool" ? {
+				...question,
+				type: "noul"
+			} : question]));
+			if (!record(exchange.requestBody) || exchange.requestBody.model !== model || JSON.stringify(context.state) !== JSON.stringify(exchange.requestBody.state) || JSON.stringify(questions) !== JSON.stringify(exchange.requestBody.questions)) throw new TypeError("Decision network input differs from business input");
+		} else if (JSON.stringify(protocolBody(connectionId, model, part)) !== originalBody && (connectionId !== "jev" || JSON.stringify(systemOneBody(model, part, false)) !== originalBody)) throw new TypeError("Decision network input differs from business input");
 		if (exchange.rawResponseText !== void 0 && JSON.stringify(JSON.parse(exchange.rawResponseText)) !== JSON.stringify(exchange.rawResponse)) throw new TypeError("Decision raw response differs from original text");
-		for (const answer of parseProtocolResponse(exchange.rawResponse, part, connectionId).response.answers) answers.set(answer.id, answer);
+		if (configured && exchange.classifierResult === void 0) throw new TypeError("Configured classifier result is missing");
+		for (const answer of parseProtocolResponse(configured ? exchange.classifierResult : exchange.rawResponse, part, connectionId).response.answers) answers.set(answer.id, answer);
 	}
 	if (answers.size !== request.questions.length) throw new TypeError("Decision network answers are incomplete");
 	return { answers: request.questions.map((question) => answers.get(question.id)) };
@@ -366,6 +584,12 @@ function parseProbabilities(value, allowed, id) {
 //#endregion
 //#region packages/jev/lib/types/adapter.js
 /** Dedicated System One adapter used only by JevService's typed one-shot calls. */
+function domainError(message, code, cause) {
+	return LlmError.fromFailure({
+		message,
+		code
+	}, { cause });
+}
 const JEV_PROVIDER = "jev-system-one";
 const MAX_RESPONSE_BYTES = 2e6;
 /** Read at most 2 MB of the decompressed response body and decode it as UTF-8. */
@@ -382,13 +606,13 @@ async function readResponseBody(response, signal) {
 			bytes += value.byteLength;
 			if (bytes > MAX_RESPONSE_BYTES) {
 				reader.cancel().catch(() => {});
-				throw new LlmError("Jev response exceeds 2 MB", "INVALID_RESPONSE");
+				throw domainError("Jev response exceeds 2 MB", "INVALID_RESPONSE");
 			}
 			text += decoder.decode(value, { stream: true });
 		}
 	} catch (error) {
 		if (error instanceof LlmError) throw error;
-		throw new LlmError("Decision response could not be read", signal?.aborted ? "ABORTED" : "NETWORK", { cause: error });
+		throw domainError("Decision response could not be read", signal?.aborted ? "ABORTED" : "NETWORK", error);
 	} finally {
 		reader.releaseLock();
 	}
@@ -422,12 +646,12 @@ var JevAdapter = class extends LlmAdapter {
 	async *stream(options) {
 		const { nonce, request } = this.envelope(options);
 		const call = this.pending.get(nonce);
-		if (call === void 0 || options.model !== call.connection.model || JSON.stringify(request) !== JSON.stringify(call.request)) throw new LlmError("Jev accepts only issued typed judgments", "UNSUPPORTED_OPTION");
+		if (call === void 0 || options.model !== call.connection.model || JSON.stringify(request) !== JSON.stringify(call.request)) throw domainError("Jev accepts only issued typed judgments", "UNSUPPORTED_OPTION");
 		const { connection } = call;
 		const limit = connection.connectionId === "luna-openrouter" ? 200 : request.questions.length;
 		for (let offset = 0; offset < request.questions.length; offset += limit) {
-			if (options.signal?.aborted) throw new LlmError("Decision request was cancelled or timed out", "ABORTED");
-			if (call.canStart?.() === false) throw new LlmError("Decision feature was disabled before dispatch", "FEATURE_DISABLED");
+			if (options.signal?.aborted) throw domainError("Decision request was cancelled or timed out", "ABORTED");
+			if (call.canStart?.() === false) throw domainError("Decision feature was disabled before dispatch", "FEATURE_DISABLED");
 			const part = {
 				state: request.state,
 				questions: request.questions.slice(offset, offset + limit)
@@ -435,17 +659,21 @@ var JevAdapter = class extends LlmAdapter {
 			const exchange = {
 				id: randomUUID(),
 				questionIds: part.questions.map((question) => question.id),
-				requestBody: protocolBody(connection.connectionId, connection.model, part),
+				requestBody: connection.connectionId === "jev-configured" ? {
+					model: connection.model,
+					...classifierContext(part)
+				} : protocolBody(connection.connectionId, connection.model, part),
 				startedAt: (/* @__PURE__ */ new Date()).toISOString(),
 				status: "pending"
 			};
 			call.records.push(exchange);
 			await this.save(call);
 			try {
-				if (options.signal?.aborted) throw new LlmError("Decision request was cancelled or timed out", "ABORTED");
-				if (call.canStart?.() === false) throw new LlmError("Decision feature was disabled before dispatch", "FEATURE_DISABLED");
+				if (options.signal?.aborted) throw domainError("Decision request was cancelled or timed out", "ABORTED");
+				if (call.canStart?.() === false) throw domainError("Decision feature was disabled before dispatch", "FEATURE_DISABLED");
 				exchange.dispatchedAt = (/* @__PURE__ */ new Date()).toISOString();
-				await this.exchange(exchange, part, connection, options.signal);
+				if (connection.connectionId === "jev-configured") await this.classifyExchange(exchange, part, connection, options.signal);
+				else await this.exchange(exchange, part, connection, options.signal);
 				exchange.status = "succeeded";
 			} catch (error) {
 				exchange.status = "failed";
@@ -487,25 +715,10 @@ var JevAdapter = class extends LlmAdapter {
 		try {
 			await call.record?.(call.records);
 		} catch (error) {
-			throw new LlmError("Decision network record could not be saved", "LOG_WRITE_FAILED", { cause: error });
+			throw domainError("Decision network record could not be saved", "LOG_WRITE_FAILED", error);
 		}
 	}
-	async exchange(exchange, part, connection, signal) {
-		const response = await fetch(connection.baseUrl, {
-			method: "POST",
-			headers: {
-				...attributionHeaders(),
-				authorization: `Bearer ${connection.apiKey}`,
-				"content-type": "application/json",
-				accept: "application/json"
-			},
-			body: JSON.stringify(exchange.requestBody),
-			signal,
-			redirect: "error"
-		}).catch((error) => {
-			if (signal?.aborted) throw new LlmError("Jev request was cancelled or timed out", "ABORTED");
-			throw new LlmError("Jev service could not be reached", "NETWORK", { cause: error });
-		});
+	async capture(exchange, response, signal) {
 		exchange.httpStatus = response.status;
 		const requestId = response.headers.get("x-request-id");
 		if (requestId !== null) exchange.requestId = requestId;
@@ -522,28 +735,99 @@ var JevAdapter = class extends LlmAdapter {
 				}
 			}
 		} catch {}
-		if (!response.ok) {
-			const code = response.status === 401 || response.status === 403 ? "AUTH" : response.status === 402 ? "PAYMENT_REQUIRED" : response.status === 429 ? "RATE_LIMIT" : response.status >= 500 ? "SERVER" : "BAD_REQUEST";
-			throw new LlmError(`Jev service returned HTTP ${response.status}`, code, { status: response.status });
-		}
+	}
+	httpFailure(status) {
+		const code = status === 401 || status === 403 ? "AUTH" : status === 402 ? "PAYMENT_REQUIRED" : status === 429 ? "RATE_LIMIT" : status >= 500 ? "SERVER" : "BAD_REQUEST";
+		return LlmError.fromFailure({
+			message: `Jev service returned HTTP ${status}`,
+			code,
+			status
+		});
+	}
+	async exchange(exchange, part, connection, signal) {
+		const response = await fetch(connection.baseUrl, {
+			method: "POST",
+			headers: {
+				...attributionHeaders(),
+				authorization: `Bearer ${connection.apiKey}`,
+				"content-type": "application/json",
+				accept: "application/json"
+			},
+			body: JSON.stringify(exchange.requestBody),
+			signal,
+			redirect: "error"
+		}).catch((error) => {
+			if (signal?.aborted) throw domainError("Jev request was cancelled or timed out", "ABORTED");
+			throw domainError("Jev service could not be reached", "NETWORK", error);
+		});
+		await this.capture(exchange, response, signal);
+		if (!response.ok) throw this.httpFailure(response.status);
 		try {
 			parseProtocolResponse(exchange.rawResponse, part, connection.connectionId);
 		} catch (error) {
-			throw new LlmError("Decision answer failed complete type validation", error instanceof DecisionResponseError ? error.code : "INVALID_RESPONSE");
+			throw domainError("Decision answer failed complete type validation", error instanceof DecisionResponseError ? error.code : "INVALID_RESPONSE");
+		}
+	}
+	async classifyExchange(exchange, part, connection, signal) {
+		if (connection.classifier === void 0) throw domainError("Configured Jev model is unavailable", "CONNECTION_MISSING");
+		let captureError;
+		const fetchWithAudit = async (input, init) => {
+			try {
+				const response = await fetch(input, {
+					...init,
+					redirect: "error"
+				});
+				await this.capture(exchange, response, signal);
+				return new Response(exchange.rawResponseText || null, {
+					status: response.status,
+					statusText: response.statusText,
+					headers: response.headers
+				});
+			} catch (error) {
+				captureError = error;
+				throw error;
+			}
+		};
+		const result = await configuredModelStore().classify(connection.classifier, classifierContext(part), {
+			apiKey: connection.apiKey,
+			...connection.providerHeaders === void 0 ? {} : { headers: connection.providerHeaders },
+			fetch: fetchWithAudit,
+			maxRetries: 0,
+			signal,
+			onPayload: (payload) => {
+				if (isJson$1(payload) && typeof payload === "object" && payload !== null && !Array.isArray(payload)) exchange.requestBody = payload;
+			}
+		});
+		if (captureError !== void 0) throw captureError;
+		exchange.returnedModel = result.model;
+		if (result.usage !== void 0) exchange.usage = {
+			inputTokens: result.usage.input,
+			outputTokens: result.usage.output
+		};
+		if (isJson$1(result)) exchange.classifierResult = result;
+		if (result.stopReason !== "stop") {
+			if (signal?.aborted || result.stopReason === "aborted") throw domainError("Jev request was cancelled or timed out", "ABORTED");
+			if (exchange.httpStatus !== void 0 && (exchange.httpStatus < 200 || exchange.httpStatus >= 300)) throw this.httpFailure(exchange.httpStatus);
+			throw domainError("Configured classifier did not complete a typed answer", "INVALID_RESPONSE");
+		}
+		try {
+			parseClassifierResponse(result, part);
+		} catch (error) {
+			throw domainError("Decision answer failed complete type validation", error instanceof DecisionResponseError ? error.code : "INVALID_RESPONSE");
 		}
 	}
 	envelope(options) {
-		if (options.provider !== "jev-system-one" || options.system !== void 0 || options.tools !== void 0 || options.temperature !== void 0 || options.stop !== void 0 || options.maxTokens !== void 0 || options.reasoningEffort !== void 0 || options.messages.length !== 1) throw new LlmError("Jev is not a chat model", "UNSUPPORTED_OPTION");
+		if (options.provider !== "jev-system-one" || options.system !== void 0 || options.tools !== void 0 || options.temperature !== void 0 || options.stop !== void 0 || options.maxTokens !== void 0 || options.reasoningEffort !== void 0 || options.messages.length !== 1) throw domainError("Jev is not a chat model", "UNSUPPORTED_OPTION");
 		const message = options.messages[0];
 		const content = message?.role === "user" ? message.content : void 0;
-		if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== "text") throw new LlmError("Jev accepts only issued typed judgments", "UNSUPPORTED_OPTION");
+		if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== "text") throw domainError("Jev accepts only issued typed judgments", "UNSUPPORTED_OPTION");
 		let raw;
 		try {
 			raw = JSON.parse(content[0].text);
 		} catch {
-			throw new LlmError("Jev typed request envelope is invalid", "UNSUPPORTED_OPTION");
+			throw domainError("Jev typed request envelope is invalid", "UNSUPPORTED_OPTION");
 		}
-		if (typeof raw !== "object" || raw === null || Array.isArray(raw) || !("version" in raw) || raw.version !== 1 || !("nonce" in raw) || typeof raw.nonce !== "string" || !("state" in raw) || !("questions" in raw)) throw new LlmError("Jev typed request envelope is invalid", "UNSUPPORTED_OPTION");
+		if (typeof raw !== "object" || raw === null || Array.isArray(raw) || !("version" in raw) || raw.version !== 1 || !("nonce" in raw) || typeof raw.nonce !== "string" || !("state" in raw) || !("questions" in raw)) throw domainError("Jev typed request envelope is invalid", "UNSUPPORTED_OPTION");
 		const request = {
 			state: raw.state,
 			questions: raw.questions
@@ -551,7 +835,7 @@ var JevAdapter = class extends LlmAdapter {
 		try {
 			validateRequest(request);
 		} catch {
-			throw new LlmError("Jev typed request envelope is invalid", "UNSUPPORTED_OPTION");
+			throw domainError("Jev typed request envelope is invalid", "UNSUPPORTED_OPTION");
 		}
 		return {
 			nonce: raw.nonce,
@@ -679,6 +963,7 @@ const networkSchema = z.object({
 	httpStatus: z.number().int().optional(),
 	rawResponseText: z.string().optional(),
 	rawResponse: jsonSchema.optional(),
+	classifierResult: jsonSchema.optional(),
 	returnedModel: z.string().optional(),
 	requestId: z.string().optional(),
 	usage: usageSchema.optional(),
@@ -703,9 +988,11 @@ const attemptSchema = z.object({
 		credentialRef: z.string().regex(/^(?:$|[A-Za-z_][A-Za-z0-9_]*)$/),
 		connectionId: z.enum([
 			"jev",
+			"jev-configured",
 			"luna-openrouter",
 			"luna-openai"
-		]).optional()
+		]).optional(),
+		configuredProvider: nonempty.optional()
 	}),
 	request: requestSchema,
 	status: statusSchema,
@@ -993,26 +1280,6 @@ var JevLedger = class JevLedger {
 	}
 };
 //#endregion
-//#region packages/jev/lib/types/types.js
-/** Public Jev judgment, operation, and safe Remote data types. */
-/** Resolve the explicitly selected protocol; custom URLs do not change its identity. */
-function resolveConnectionIdentity(values, id) {
-	const connectionId = id ?? (values.judgmentModel === "luna" ? `luna-${values.lunaApi}` : "jev");
-	const baseUrl = connectionId === "jev" ? values.baseUrl : connectionId === "luna-openrouter" ? values.lunaOpenRouterBaseUrl : values.lunaOpenAIBaseUrl;
-	let safeUrl = "";
-	try {
-		const url = new URL(baseUrl.trim());
-		if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password && !url.search && !url.hash) safeUrl = url.toString();
-	} catch {}
-	return {
-		connectionId,
-		baseUrl: safeUrl,
-		model: connectionId === "jev" ? values.model.trim() : connectionId === "luna-openrouter" ? "openai/gpt-6-luna-decisions" : "gpt-6-luna",
-		credentialRef: (connectionId === "jev" ? values.credentialRef : connectionId === "luna-openrouter" ? values.lunaOpenRouterCredentialRef : values.lunaOpenAICredentialRef).trim(),
-		timeoutMs: values.timeoutMs
-	};
-}
-//#endregion
 //#region packages/jev/lib/types/index.js
 /** Jev common Host service and typed consumer API. */
 var __runInitializers = function(thisArg, initializers, value) {
@@ -1100,6 +1367,10 @@ const Config = s.object({
 	model: s.string().pattern(/^[^\s]+$/).default("jev-latest").volatile(),
 	credentialRef: s.string().pattern(/^[A-Za-z_][A-Za-z0-9_]*$/).default("JEV_API_KEY").volatile(),
 	timeoutMs: s.number().step(1).min(1).max(3e5).default(1e4).volatile(),
+	configuredJevModel: s.union([s.object({
+		provider: s.string().pattern(/^[^\s]+$/),
+		model: s.string().pattern(/^[^\s]+$/)
+	}), s.const(null)]).default(null).volatile(),
 	features: s.dict(s.boolean()).default({}).volatile(),
 	judgmentModel: s.union(["jev", "luna"]).default("jev").volatile(),
 	lunaApi: s.union(["openrouter", "openai"]).default("openrouter").volatile(),
@@ -1148,6 +1419,8 @@ let JevService = (() => {
 	let _startStageAnalysis_decorators;
 	let _cancelStageAnalysis_decorators;
 	let _getStageAnalysisRecord_decorators;
+	let _listConfiguredJevModels_decorators;
+	let _getJudgmentConnection_decorators;
 	let _getCredentialStatus_decorators;
 	let _setCredential_decorators;
 	let _testConnection_decorators;
@@ -1161,6 +1434,8 @@ let JevService = (() => {
 			_startStageAnalysis_decorators = [Remote("startStageAnalysis")];
 			_cancelStageAnalysis_decorators = [Remote("cancelStageAnalysis")];
 			_getStageAnalysisRecord_decorators = [Remote("getStageAnalysisRecord")];
+			_listConfiguredJevModels_decorators = [Remote("listConfiguredJevModels")];
+			_getJudgmentConnection_decorators = [Remote("getJudgmentConnection")];
 			_getCredentialStatus_decorators = [Remote("getCredentialStatus")];
 			_setCredential_decorators = [Remote("setCredential")];
 			_testConnection_decorators = [Remote("testConnection")];
@@ -1241,6 +1516,28 @@ let JevService = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _listConfiguredJevModels_decorators, {
+				kind: "method",
+				name: "listConfiguredJevModels",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "listConfiguredJevModels" in obj,
+					get: (obj) => obj.listConfiguredJevModels
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _getJudgmentConnection_decorators, {
+				kind: "method",
+				name: "getJudgmentConnection",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "getJudgmentConnection" in obj,
+					get: (obj) => obj.getJudgmentConnection
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
 			__esDecorate(this, null, _getCredentialStatus_decorators, {
 				kind: "method",
 				name: "getCredentialStatus",
@@ -1299,6 +1596,11 @@ let JevService = (() => {
 		disposing = false;
 		featureListeners = /* @__PURE__ */ new Set();
 		stageNavigation;
+		configuredProviders = {};
+		configuredModels = [];
+		configuredConnection;
+		configuredModel;
+		configuredRefresh;
 		constructor(ctx, config) {
 			super(ctx, "jev");
 			this.config = config;
@@ -1314,14 +1616,26 @@ let JevService = (() => {
 			this.ctx.effect(() => this.ctx.llm.registerAdapter([JEV_PROVIDER], this.adapter), "jev.adapter");
 			this.ctx.effect(() => this.ctx.settings.configure({ auto: false }, this.ctx.fiber), "jev.settings");
 			let features = JSON.stringify(this.config.features.get());
+			let configuredSelection = JSON.stringify(this.config.configuredJevModel.get());
+			const refreshConfigured = () => {
+				if (this.disposing) return;
+				this.refreshConfiguredModels().catch(() => {});
+			};
 			this.ctx.on("loader/volatile-update", () => {
 				const next = this.config.features.get();
 				const identity = JSON.stringify(next);
-				if (identity === features) return;
-				features = identity;
-				const snapshot = Object.freeze({ ...next });
-				for (const listener of this.featureListeners) listener(snapshot);
+				if (identity !== features) {
+					features = identity;
+					const snapshot = Object.freeze({ ...next });
+					for (const listener of this.featureListeners) listener(snapshot);
+				}
+				const selection = JSON.stringify(this.config.configuredJevModel.get());
+				if (selection !== configuredSelection) {
+					configuredSelection = selection;
+					refreshConfigured();
+				}
 			});
+			this.ctx.on("settings/document-updated", refreshConfigured);
 		}
 		records() {
 			if (this.ledger === void 0) throw new JevError("UNAVAILABLE", "Jev service is unavailable");
@@ -1381,9 +1695,60 @@ let JevService = (() => {
 		getStageAnalysisRecord(sessionId, stepId, recordId) {
 			return this.stages().detail(sessionId, stepId, recordId);
 		}
+		/** Refresh the non-secret catalog from DSH's current pi-ai provider settings. */
+		async refreshConfiguredModels() {
+			if (this.configuredRefresh !== void 0) return this.configuredRefresh;
+			const refresh = (async () => {
+				const descriptor = (typeof this.ctx.settings.describe === "function" ? await this.ctx.settings.describe({ redactSecrets: true }) : []).find((item) => item.ns === "llm-pi-ai");
+				this.configuredProviders = providerProfiles(descriptor?.value);
+				this.configuredModels = listConfiguredJevModels(this.configuredProviders);
+				const ref = this.config.configuredJevModel.get();
+				const resolved = ref == null ? void 0 : resolveConfiguredJevModel(this.configuredProviders, ref);
+				this.configuredModel = resolved;
+				this.configuredConnection = ref == null ? void 0 : resolveConnectionIdentity(this.configValues(), "jev-configured", resolved === void 0 ? void 0 : {
+					connectionId: "jev-configured",
+					baseUrl: resolved.baseUrl,
+					model: resolved.model,
+					credentialRef: resolved.credentialRef,
+					timeoutMs: this.config.timeoutMs.get(),
+					configuredProvider: resolved.provider
+				});
+			})();
+			this.configuredRefresh = refresh;
+			try {
+				await refresh;
+			} finally {
+				if (this.configuredRefresh === refresh) this.configuredRefresh = void 0;
+			}
+		}
+		/** List configured classifier options without credentials or request headers. */
+		async listConfiguredJevModels() {
+			await this.refreshConfiguredModels();
+			return this.configuredModels;
+		}
+		/** Return the current identity after refreshing configured provider settings. */
+		async getJudgmentConnection() {
+			await this.refreshConfiguredModels();
+			return this.judgmentConnectionIdentity();
+		}
 		/** Report credential presence, source, and writability without its value. */
 		async getCredentialStatus(connection) {
+			await this.refreshConfiguredModels();
 			const identity = this.savedConnection(connection);
+			if (identity.connectionId === "jev-configured") {
+				if (!identity.credentialRef) return {
+					connection: identity,
+					configured: false,
+					writable: false
+				};
+				const info = await this.ctx.credentials.describe(credentialRef(identity.credentialRef));
+				return {
+					connection: identity,
+					configured: info.configured,
+					writable: false,
+					...info.source === void 0 ? {} : { source: info.source }
+				};
+			}
 			const info = await this.ctx.credentials.describe(credentialRef(identity.credentialRef));
 			return {
 				connection: identity,
@@ -1395,7 +1760,9 @@ let JevService = (() => {
 		/** Save or replace the current profile's configured credential reference. */
 		async setCredential(connection, value) {
 			if (value.trim().length === 0) throw new JevError("INVALID_CREDENTIAL", "Jev key must not be blank");
+			await this.refreshConfiguredModels();
 			const identity = this.savedConnection(connection);
+			if (identity.connectionId === "jev-configured") throw new JevError("CREDENTIAL_MANAGED_BY_DSH", "Configured model credentials are managed in DSH model settings");
 			await this.ctx.credentials.set(credentialRef(identity.credentialRef), value.trim());
 			const info = await this.ctx.credentials.describe(credentialRef(identity.credentialRef));
 			return {
@@ -1407,6 +1774,7 @@ let JevService = (() => {
 		}
 		/** Run one fixed diagnostic without a business feature or user state. */
 		async testConnection(connection, signal) {
+			await this.refreshConfiguredModels();
 			const identity = this.savedConnection(connection, true);
 			return this.runActive(signal, async (lifetime) => {
 				const started = Date.now();
@@ -1629,6 +1997,7 @@ let JevService = (() => {
 				model: this.config.model.get(),
 				credentialRef: this.config.credentialRef.get(),
 				timeoutMs: this.config.timeoutMs.get(),
+				configuredJevModel: this.config.configuredJevModel.get(),
 				features: this.config.features.get(),
 				judgmentModel: this.config.judgmentModel.get(),
 				lunaApi: this.config.lunaApi.get(),
@@ -1639,16 +2008,17 @@ let JevService = (() => {
 			};
 		}
 		connectionIdentity(id) {
-			return resolveConnectionIdentity(this.configValues(), id);
+			return resolveConnectionIdentity(this.configValues(), id, this.configuredConnection);
 		}
 		savedConnection(expected, active = false) {
 			if (![
 				"jev",
+				"jev-configured",
 				"luna-openrouter",
 				"luna-openai"
 			].includes(expected.connectionId)) throw new JevError("CONNECTION_CHANGED", "Refresh the saved judgment connection");
 			const identity = this.connectionIdentity(active ? void 0 : expected.connectionId);
-			if (expected.connectionId !== identity.connectionId || expected.baseUrl !== identity.baseUrl || expected.model !== identity.model || expected.credentialRef !== identity.credentialRef || expected.timeoutMs !== identity.timeoutMs) throw new JevError("CONNECTION_CHANGED", "The saved judgment connection changed; refresh before continuing");
+			if (expected.connectionId !== identity.connectionId || expected.baseUrl !== identity.baseUrl || expected.model !== identity.model || expected.credentialRef !== identity.credentialRef || expected.timeoutMs !== identity.timeoutMs || expected.configuredProvider !== identity.configuredProvider) throw new JevError("CONNECTION_CHANGED", "The saved judgment connection changed; refresh before continuing");
 			return identity;
 		}
 		/** Stable non-secret connection settings used to decide whether an old stage result is current. */
@@ -1663,6 +2033,7 @@ let JevService = (() => {
 		stageConnections() {
 			return [
 				"jev",
+				"jev-configured",
 				"luna-openrouter",
 				"luna-openai"
 			].map((id) => this.connectionIdentity(id));
@@ -1679,12 +2050,14 @@ let JevService = (() => {
 			} catch {
 				throw new JevError("INVALID_INPUT", "Jev request must contain valid JSON state and questions");
 			}
+			if (this.config.configuredJevModel.get() != null || expectedConnection?.connectionId === "jev-configured") await this.refreshConfiguredModels();
 			const identity = expectedConnection === void 0 ? this.connectionIdentity() : this.savedConnection(expectedConnection, true);
 			const attempt = await this.records().startAttempt(operationId, snapshot, {
 				baseUrl: identity.baseUrl,
 				model: identity.model,
 				credentialRef: identity.credentialRef,
-				connectionId: identity.connectionId
+				connectionId: identity.connectionId,
+				...identity.configuredProvider === void 0 ? {} : { configuredProvider: identity.configuredProvider }
 			}).catch(() => {
 				throw new JevError("LOG_WRITE_FAILED", "Jev input could not be saved; no request was sent");
 			});
@@ -1697,12 +2070,16 @@ let JevService = (() => {
 			const signal = AbortSignal.any([timeout, ...outerSignal === void 0 ? [] : [outerSignal]]);
 			try {
 				preflight?.(snapshot);
-				if (!identity.baseUrl || !identity.model || !identity.credentialRef) throw new JevError("CONNECTION_MISSING", "Jev service address, model, or credential reference is missing");
+				if (!identity.baseUrl || !identity.model || !identity.credentialRef || identity.connectionId === "jev-configured" && (this.configuredModel?.model !== identity.model || this.configuredModel.provider !== identity.configuredProvider)) throw new JevError("CONNECTION_MISSING", "Jev service address, model, or credential reference is missing");
 				const key = await this.untilAbort(this.ctx.credentials.resolve(credentialRef(identity.credentialRef)), signal);
 				if (key === void 0) throw new JevError("CREDENTIAL_MISSING", "Jev credential is not configured");
 				const connection = {
 					...identity,
-					apiKey: key.value
+					apiKey: key.value,
+					...identity.connectionId === "jev-configured" && this.configuredModel !== void 0 ? {
+						classifier: this.configuredModel.classifier,
+						...this.configuredModel.headers === void 0 ? {} : { providerHeaders: this.configuredModel.headers }
+					} : {}
 				};
 				const issued = this.adapter.issue(snapshot, connection, featureId === void 0 ? void 0 : () => this.isEnabled(featureId), (records) => this.records().saveNetwork(operationId, attempt.id, records));
 				networkRecords = issued.records;

@@ -371,6 +371,7 @@ function SupervisionSettings({ form, notifySuccess, t }) {
 function connectionDraft(value) {
     return {
         baseUrl: value.baseUrl, model: value.model, credentialRef: value.credentialRef,
+        configuredJevModel: value.configuredJevModel === null || value.configuredJevModel === undefined ? null : { ...value.configuredJevModel },
         timeoutMs: String(value.timeoutMs), judgmentModel: value.judgmentModel ?? 'jev', lunaApi: value.lunaApi ?? 'openrouter',
         lunaOpenRouterBaseUrl: value.lunaOpenRouterBaseUrl ?? 'https://openrouter.ai/api/alpha/decisions',
         lunaOpenRouterCredentialRef: value.lunaOpenRouterCredentialRef ?? 'JEV_LUNA_OPENROUTER_API_KEY',
@@ -381,9 +382,9 @@ function connectionDraft(value) {
 const EMPTY_DRAFT = connectionDraft({ baseUrl: '', model: 'jev-latest', credentialRef: 'JEV_API_KEY', timeoutMs: 10000, features: {},
     judgmentModel: 'jev', lunaApi: 'openrouter', lunaOpenRouterBaseUrl: 'https://openrouter.ai/api/alpha/decisions',
     lunaOpenRouterCredentialRef: 'JEV_LUNA_OPENROUTER_API_KEY', lunaOpenAIBaseUrl: 'https://api.openai.com/v1/decisions',
-    lunaOpenAICredentialRef: 'JEV_LUNA_OPENAI_API_KEY' });
+    lunaOpenAICredentialRef: 'JEV_LUNA_OPENAI_API_KEY', configuredJevModel: null });
 function identityKey(connection) {
-    return JSON.stringify([connection.connectionId, connection.baseUrl, connection.model, connection.credentialRef, connection.timeoutMs]);
+    return JSON.stringify([connection.connectionId, connection.baseUrl, connection.model, connection.credentialRef, connection.timeoutMs, connection.configuredProvider]);
 }
 function SettingsPanel({ form, jev, notifySuccess, t }) {
     const subscribe = useCallback((listener) => form.subscribe(listener), [form]);
@@ -398,6 +399,10 @@ function SettingsPanel({ form, jev, notifySuccess, t }) {
     const [featureLoading, setFeatureLoading] = useState(true);
     const [featureError, setFeatureError] = useState('');
     const [featureErrorLabel, setFeatureErrorLabel] = useState('featureLoadFailed');
+    const [configuredModels, setConfiguredModels] = useState([]);
+    const [modelsLoading, setModelsLoading] = useState(false);
+    const [modelsError, setModelsError] = useState('');
+    const [savedConnection, setSavedConnection] = useState(undefined);
     const [saving, setSaving] = useState(false);
     const [saveMessage, setSaveMessage] = useState('');
     const [featureBusy, setFeatureBusy] = useState('');
@@ -414,6 +419,7 @@ function SettingsPanel({ form, jev, notifySuccess, t }) {
     const credentialGeneration = useRef(0);
     const keyGeneration = useRef(0);
     const probeGeneration = useRef(0);
+    const modelsGeneration = useRef(0);
     useEffect(() => {
         alive.current = true;
         return () => {
@@ -422,6 +428,7 @@ function SettingsPanel({ form, jev, notifySuccess, t }) {
             credentialGeneration.current++;
             keyGeneration.current++;
             probeGeneration.current++;
+            modelsGeneration.current++;
             probeAbort.current?.abort();
         };
     }, [form, jev]);
@@ -445,9 +452,9 @@ function SettingsPanel({ form, jev, notifySuccess, t }) {
     useEffect(() => { if (!dirty)
         editedConnection.current.clear(); }, [dirty]);
     const draftValues = { ...draft, timeoutMs: Number(draft.timeoutMs), features: current?.features ?? {} };
-    const displayedConnection = resolveConnectionIdentity(draftValues);
-    const savedConnection = current === undefined ? undefined : resolveConnectionIdentity({ ...current, ...connectionDraft(current), timeoutMs: current.timeoutMs });
-    const contextKey = JSON.stringify({ draft, savedConnection, dirty, status: snapshot.status });
+    const displayedModel = draft.judgmentModel === 'luna' ? resolveConnectionIdentity(draftValues).model : draft.configuredJevModel?.model ?? draft.model;
+    const selectedConfiguredModel = configuredModels.find(model => model.provider === draft.configuredJevModel?.provider && model.model === draft.configuredJevModel?.model);
+    const contextKey = JSON.stringify({ draft, savedConnection, dirty, status: snapshot.status, models: configuredModels });
     const contextRef = useRef(contextKey);
     contextRef.current = contextKey;
     const loadFeatures = useCallback(async () => {
@@ -470,6 +477,29 @@ function SettingsPanel({ form, jev, notifySuccess, t }) {
         }
     }, [jev, t]);
     useEffect(() => { void loadFeatures(); }, [loadFeatures]);
+    const loadConfigured = useCallback(async () => {
+        const generation = ++modelsGeneration.current;
+        setModelsLoading(true);
+        setModelsError('');
+        try {
+            const [models, connection] = await Promise.all([jev.listConfiguredJevModels(), jev.getJudgmentConnection()]);
+            if (!alive.current || generation !== modelsGeneration.current)
+                return;
+            setConfiguredModels(models);
+            setSavedConnection(connection);
+        }
+        catch {
+            if (alive.current && generation === modelsGeneration.current) {
+                setModelsError(t('modelsLoadFailed'));
+                setSavedConnection(undefined);
+            }
+        }
+        finally {
+            if (alive.current && generation === modelsGeneration.current)
+                setModelsLoading(false);
+        }
+    }, [jev, t]);
+    useEffect(() => { void loadConfigured(); }, [loadConfigured, snapshot.value]);
     // A completion can update only the exact saved connection still shown by this form.
     useEffect(() => {
         const generation = ++credentialGeneration.current;
@@ -630,8 +660,19 @@ function SettingsPanel({ form, jev, notifySuccess, t }) {
     };
     const endpointField = draft.judgmentModel === 'jev' ? 'baseUrl' : draft.lunaApi === 'openrouter' ? 'lunaOpenRouterBaseUrl' : 'lunaOpenAIBaseUrl';
     const referenceField = draft.judgmentModel === 'jev' ? 'credentialRef' : draft.lunaApi === 'openrouter' ? 'lunaOpenRouterCredentialRef' : 'lunaOpenAICredentialRef';
-    return (_jsxs("div", { className: css.panel, children: [_jsxs("section", { className: css.section, "aria-label": t('connection'), children: [_jsx("h3", { className: css.heading, children: t('connection') }), _jsx("p", { className: css.hint, children: t('connectionHint') }), snapshot.status === 'loading' && current === undefined && _jsx(Loading, { label: t('loading') }), snapshot.status === 'unavailable' && _jsx("p", { className: css.notice, children: t('unavailable') }), current !== undefined && _jsxs("div", { className: css.form, children: [_jsxs("div", { className: css.filters, children: [_jsxs("label", { className: css.field, children: [_jsx("span", { children: t('decisionModel') }), _jsxs("select", { value: draft.judgmentModel, disabled: !snapshot.writable || saving, onChange: event => { editConnection('judgmentModel', event.target.value); }, children: [_jsx("option", { value: "jev", children: t('jevModel') }), _jsx("option", { value: "luna", children: t('lunaModel') })] })] }), draft.judgmentModel === 'luna' && _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('lunaApi') }), _jsxs("select", { value: draft.lunaApi, disabled: !snapshot.writable || saving, onChange: event => { editConnection('lunaApi', event.target.value); }, children: [_jsx("option", { value: "openrouter", children: t('openRouter') }), _jsx("option", { value: "openai", children: t('openAI') })] })] })] }), _jsxs("div", { className: css.filters, children: [_jsxs("label", { className: css.field, children: [_jsx("span", { children: t('baseUrl') }), _jsx("input", { value: draft[endpointField], disabled: !snapshot.writable || saving, onChange: event => { editConnection(endpointField, event.target.value); } })] }), _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('model') }), _jsx("input", { "aria-label": t('model'), "aria-describedby": draft.judgmentModel === 'luna' ? 'jev-luna-model-hint' : undefined, value: draft.judgmentModel === 'jev' ? draft.model : displayedConnection.model, readOnly: draft.judgmentModel === 'luna', disabled: !snapshot.writable || saving, onChange: event => { if (draft.judgmentModel === 'jev')
-                                                    editConnection('model', event.target.value); } }), draft.judgmentModel === 'luna' && _jsx("span", { id: "jev-luna-model-hint", className: css.hint, children: t('lunaModelHint') })] }), _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('credentialRef') }), _jsx("input", { value: draft[referenceField], disabled: !snapshot.writable || saving, onChange: event => { editConnection(referenceField, event.target.value); } })] }), _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('timeoutMs') }), _jsx("input", { type: "number", min: "1", max: "300000", step: "1", value: draft.timeoutMs, disabled: !snapshot.writable || saving, onChange: event => { editConnection('timeoutMs', event.target.value); } })] })] }), _jsxs("div", { className: css.actions, children: [_jsx(Button, { variant: "primary", disabled: !snapshot.writable || saving || !dirty, onClick: () => { void saveConnection(); }, children: saving ? t('saving') : t('saveConnection') }), !snapshot.writable && _jsx("span", { className: css.hint, children: t('readOnly') })] }), saveMessage && _jsx("p", { role: "status", className: css.notice, children: saveMessage })] }), _jsxs("div", { className: css.form, children: [_jsxs("label", { className: css.field, children: [_jsxs("span", { children: [t('apiKey'), credential !== null ? ` · ${credential.configured ? t('configured') : t('missing')}${!credential.writable ? ` · ${t('readOnly')}` : ''}` : ''] }), _jsx("input", { "aria-label": t('apiKey'), "aria-describedby": "jev-api-key-hint", type: "password", autoComplete: "new-password", value: secret, disabled: !credential?.writable || secretSaving || dirty, onChange: event => { setSecret(event.target.value); } }), _jsx("span", { id: "jev-api-key-hint", className: css.hint, children: t('apiKeyHint') })] }), _jsxs("div", { className: css.actions, children: [_jsx(Button, { disabled: !secret || !credential?.writable || secretSaving || dirty, onClick: () => { void saveKey(); }, children: secretSaving ? t('saving') : credential?.configured ? t('replaceKey') : t('saveKey') }), _jsx(Button, { disabled: testing || dirty || snapshot.status !== 'ready', onClick: () => { void runProbe(); }, children: testing ? t('testing') : t('testConnection') })] }), _jsx("p", { className: css.hint, children: t('diagnosticHint') }), dirty && _jsx("p", { className: css.hint, children: t('saveFirst') }), credentialMessage && _jsx("p", { role: "status", className: css.notice, children: credentialMessage }), probe && _jsxs("p", { role: "status", className: probe.ok ? css.success : css.notice, children: [t(probe.ok ? 'testSucceeded' : 'testFailed'), " \u00B7 ", t('latency'), ": ", probe.latencyMs, " ms", probe.failure ? ` · ${probe.failure.code}: ${probe.failure.message}` : ''] }), probeError && _jsx("p", { role: "alert", className: css.notice, children: probeError })] })] }), _jsxs("section", { className: css.section, "aria-label": t('features'), children: [_jsxs("div", { className: css.recordHead, children: [_jsx("h3", { className: css.heading, children: t('features') }), _jsx(Button, { size: "sm", disabled: featureLoading, onClick: () => { void loadFeatures(); }, children: t('refreshFeatures') })] }), featureLoading && features.length === 0 && current !== undefined && _jsx(Loading, { label: t('loading') }), featureError && _jsxs("p", { role: "alert", className: css.notice, children: [featureError, " ", featureErrorLabel === 'featureLoadFailed' && _jsx(Button, { size: "sm", onClick: () => { void loadFeatures(); }, children: t('retry') })] }), !featureLoading && !featureError && features.length === 0 && _jsx("p", { className: css.empty, children: t('noFeatures') }), _jsx("div", { className: css.list, children: features.map(feature => {
+    const usesConfiguredJev = draft.judgmentModel === 'jev' && draft.configuredJevModel != null;
+    const connectionDisabled = !snapshot.writable || saving || usesConfiguredJev;
+    return (_jsxs("div", { className: css.panel, children: [_jsxs("section", { className: css.section, "aria-label": t('connection'), children: [_jsx("h3", { className: css.heading, children: t('connection') }), _jsx("p", { className: css.hint, children: t('connectionHint') }), snapshot.status === 'loading' && current === undefined && _jsx(Loading, { label: t('loading') }), snapshot.status === 'unavailable' && _jsx("p", { className: css.notice, children: t('unavailable') }), current !== undefined && _jsxs("div", { className: css.form, children: [_jsxs("div", { className: css.filters, children: [_jsxs("label", { className: css.field, children: [_jsx("span", { children: t('decisionModel') }), _jsxs("select", { value: draft.judgmentModel, disabled: !snapshot.writable || saving, onChange: event => { editConnection('judgmentModel', event.target.value); }, children: [_jsx("option", { value: "jev", children: t('jevModel') }), _jsx("option", { value: "luna", children: t('lunaModel') })] })] }), draft.judgmentModel === 'luna' && _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('lunaApi') }), _jsxs("select", { value: draft.lunaApi, disabled: !snapshot.writable || saving, onChange: event => { editConnection('lunaApi', event.target.value); }, children: [_jsx("option", { value: "openrouter", children: t('openRouter') }), _jsx("option", { value: "openai", children: t('openAI') })] })] })] }), _jsxs("div", { className: css.filters, children: [_jsxs("label", { className: css.field, children: [_jsx("span", { children: t('configuredJevModel') }), _jsxs("select", { "aria-label": t('configuredJevModel'), value: usesConfiguredJev ? 'configured' : 'custom', disabled: !snapshot.writable || saving || draft.judgmentModel !== 'jev', onChange: event => {
+                                                    const configured = event.target.value === 'configured';
+                                                    const first = configuredModels[0];
+                                                    editConnection('configuredJevModel', configured && first !== undefined ? { provider: first.provider, model: first.model } : null);
+                                                }, children: [_jsx("option", { value: "custom", children: t('customJevModel') }), _jsx("option", { value: "configured", disabled: configuredModels.length === 0, children: t('configuredDshModel') })] }), _jsx("span", { className: css.hint, children: t('configuredJevModelHint') }), _jsx(Button, { size: "sm", disabled: modelsLoading, onClick: () => { void loadConfigured(); }, children: modelsLoading ? t('loading') : t('refreshModels') })] }), _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('baseUrl') }), _jsx("input", { value: usesConfiguredJev ? selectedConfiguredModel?.baseUrl ?? '' : draft[endpointField], disabled: connectionDisabled, onChange: event => { editConnection(endpointField, event.target.value); } })] }), _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('model') }), usesConfiguredJev ? _jsx("select", { "aria-label": t('model'), value: draft.configuredJevModel == null ? '' : `${draft.configuredJevModel.provider}\u0000${draft.configuredJevModel.model}`, disabled: !snapshot.writable || saving, onChange: event => {
+                                                    const [provider, model] = event.target.value.split('\u0000');
+                                                    const selected = configuredModels.find(item => item.provider === provider && item.model === model);
+                                                    if (selected !== undefined)
+                                                        editConnection('configuredJevModel', { provider: selected.provider, model: selected.model });
+                                                }, children: configuredModels.map(model => _jsxs("option", { value: `${model.provider}\u0000${model.model}`, children: [model.providerName ? `${model.providerName} · ` : `${model.provider} · `, model.name || model.model] }, `${model.provider}\u0000${model.model}`)) }) : _jsx("input", { "aria-label": t('model'), "aria-describedby": draft.judgmentModel === 'luna' ? 'jev-luna-model-hint' : undefined, value: draft.judgmentModel === 'luna' ? displayedModel : draft.model, readOnly: draft.judgmentModel === 'luna', disabled: !snapshot.writable || saving, onChange: event => { if (draft.judgmentModel === 'jev')
+                                                    editConnection('model', event.target.value); } }), draft.judgmentModel === 'luna' && _jsx("span", { id: "jev-luna-model-hint", className: css.hint, children: t('lunaModelHint') })] }), _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('credentialRef') }), _jsx("input", { value: usesConfiguredJev ? t('managedByDsh') : draft[referenceField], disabled: connectionDisabled, onChange: event => { editConnection(referenceField, event.target.value); } })] }), _jsxs("label", { className: css.field, children: [_jsx("span", { children: t('timeoutMs') }), _jsx("input", { type: "number", min: "1", max: "300000", step: "1", value: draft.timeoutMs, disabled: !snapshot.writable || saving, onChange: event => { editConnection('timeoutMs', event.target.value); } })] })] }), draft.judgmentModel === 'jev' && _jsx("p", { className: css.hint, children: modelsError || configuredModels.length === 0 ? t('noConfiguredJevModels') : t('configuredJevModelHint') }), _jsxs("div", { className: css.actions, children: [_jsx(Button, { variant: "primary", disabled: !snapshot.writable || saving || !dirty, onClick: () => { void saveConnection(); }, children: saving ? t('saving') : t('saveConnection') }), !snapshot.writable && _jsx("span", { className: css.hint, children: t('readOnly') })] }), saveMessage && _jsx("p", { role: "status", className: css.notice, children: saveMessage })] }), _jsxs("div", { className: css.form, children: [_jsxs("label", { className: css.field, children: [_jsxs("span", { children: [t('apiKey'), credential !== null ? ` · ${credential.configured ? t('configured') : t('missing')}${!credential.writable ? ` · ${t('readOnly')}` : ''}` : ''] }), _jsx("input", { "aria-label": t('apiKey'), "aria-describedby": "jev-api-key-hint", type: "password", autoComplete: "new-password", value: secret, disabled: !credential?.writable || secretSaving || dirty, onChange: event => { setSecret(event.target.value); } }), _jsx("span", { id: "jev-api-key-hint", className: css.hint, children: t('apiKeyHint') })] }), _jsxs("div", { className: css.actions, children: [_jsx(Button, { disabled: !secret || !credential?.writable || secretSaving || dirty, onClick: () => { void saveKey(); }, children: secretSaving ? t('saving') : credential?.configured ? t('replaceKey') : t('saveKey') }), _jsx(Button, { disabled: testing || dirty || snapshot.status !== 'ready', onClick: () => { void runProbe(); }, children: testing ? t('testing') : t('testConnection') })] }), _jsx("p", { className: css.hint, children: t('diagnosticHint') }), dirty && _jsx("p", { className: css.hint, children: t('saveFirst') }), credentialMessage && _jsx("p", { role: "status", className: css.notice, children: credentialMessage }), probe && _jsxs("p", { role: "status", className: probe.ok ? css.success : css.notice, children: [t(probe.ok ? 'testSucceeded' : 'testFailed'), " \u00B7 ", t('latency'), ": ", probe.latencyMs, " ms", probe.failure ? ` · ${probe.failure.code}: ${probe.failure.message}` : ''] }), probeError && _jsx("p", { role: "alert", className: css.notice, children: probeError })] })] }), _jsxs("section", { className: css.section, "aria-label": t('features'), children: [_jsxs("div", { className: css.recordHead, children: [_jsx("h3", { className: css.heading, children: t('features') }), _jsx(Button, { size: "sm", disabled: featureLoading, onClick: () => { void loadFeatures(); }, children: t('refreshFeatures') })] }), featureLoading && features.length === 0 && current !== undefined && _jsx(Loading, { label: t('loading') }), featureError && _jsxs("p", { role: "alert", className: css.notice, children: [featureError, " ", featureErrorLabel === 'featureLoadFailed' && _jsx(Button, { size: "sm", onClick: () => { void loadFeatures(); }, children: t('retry') })] }), !featureLoading && !featureError && features.length === 0 && _jsx("p", { className: css.empty, children: t('noFeatures') }), _jsx("div", { className: css.list, children: features.map(feature => {
                             const enabled = current?.features?.[feature.id] ?? feature.enabled;
                             return _jsxs("div", { className: css.feature, children: [_jsxs("div", { className: css.featureBody, children: [_jsx("span", { className: css.featureTitle, children: featureName(feature, t) }), _jsx("span", { className: css.description, children: featureDescription(feature, t) }), feature.settingsDescription && _jsx("span", { className: css.hint, children: feature.settingsDescription })] }), _jsx(Switch, { checked: enabled, label: `${enabled ? t('disable') : t('enable')} ${featureName(feature, t)}`, disabled: !snapshot.writable || featureBusy !== '', onChange: next => { void toggleFeature(feature.id, next); } })] }, feature.id);
                         }) })] })] }));

@@ -17,6 +17,8 @@ export function jevPageRemote(remote) {
         testConnection: async (connection, signal) => unwrap(await remote.testConnection(connection, signal)),
         getCredentialStatus: async (connection) => unwrap(await remote.getCredentialStatus(connection)),
         setCredential: async (connection, value) => unwrap(await remote.setCredential(connection, value)),
+        listConfiguredJevModels: async () => unwrap(await remote.listConfiguredJevModels()),
+        getJudgmentConnection: async () => unwrap(await remote.getJudgmentConnection()),
     };
 }
 /** Adapt the Session stage commands while retaining their Host authorization. */

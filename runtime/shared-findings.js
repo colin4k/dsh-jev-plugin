@@ -1,3 +1,4 @@
+import { t as rootAgents } from "./root-agents-7gmipn1A.js";
 import s from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { MessageId, createUserMessage } from "@deepseek-ai/dsh-llm";
@@ -161,7 +162,7 @@ function rootOf(ctx, agent) {
 	const visited = /* @__PURE__ */ new Set();
 	while (current !== void 0 && !visited.has(current.id)) {
 		visited.add(current.id);
-		if (ctx.agents.roots().includes(current)) return current;
+		if (rootAgents(ctx.agents).includes(current)) return current;
 		const parent = current.session.header.parentSession;
 		current = parent === void 0 ? void 0 : ctx.agents.get(parent);
 	}
@@ -268,7 +269,7 @@ async function apply(ctx, config) {
 	}));
 	ctx.effect(() => ctx.settings.configure({ auto: false }, ctx.fiber), "jev-shared-findings.settings");
 	function isRootLive(root) {
-		return ctx.agents.get(root.id) === root && ctx.agents.roots().includes(root);
+		return ctx.agents.get(root.id) === root && rootAgents(ctx.agents).includes(root);
 	}
 	function enqueue(rootId, work) {
 		const next = (rootQueues.get(rootId) ?? Promise.resolve()).catch(() => {}).then(work);

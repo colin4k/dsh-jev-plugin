@@ -3,6 +3,7 @@ import { trySaveFormattedResult } from '@deepseek-ai/dsh-tool-fs-search';
 import { codePoints, generalCandidates, groupCandidates, replaceSpans, testCandidates, testRunner } from "./output-admission-rules.js";
 import { retainedEvidenceFor } from "./output-admission-evidence.js";
 import { createSpillBudgetGuard } from "./output-admission-spill-budget.js";
+import { rootAgents } from "./root-agents.js";
 export const Config = s.object({
     generalMinChars: s.number().step(1).min(1).max(1_000_000).default(6000).volatile(),
     testMinChars: s.number().step(1).min(1).max(1_000_000).default(4000).volatile(),
@@ -42,7 +43,7 @@ function textOf(agent) {
     };
 }
 function liveRoot(ctx, agent) {
-    return agent !== undefined && agent.status === 'running' && ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+    return agent !== undefined && agent.status === 'running' && ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
 }
 function commandIntent(exec, result) {
     const args = object(exec.arguments);

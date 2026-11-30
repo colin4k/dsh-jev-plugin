@@ -1,4 +1,5 @@
-import { n as JevError } from "./types-C7tdD45m.js";
+import { n as JevError } from "./types-BIw7Whhy.js";
+import { t as rootAgents } from "./root-agents-7gmipn1A.js";
 import { n as redactToolArguments } from "./credential-redaction-4wL2a7GG.js";
 import s from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
@@ -263,7 +264,7 @@ function apply(ctx, config) {
 	const background = /* @__PURE__ */ new Set();
 	let projection;
 	let stopping = false;
-	const live = (agent) => ctx.agents.get(agent.id) === agent && ctx.agents.roots().includes(agent);
+	const live = (agent) => ctx.agents.get(agent.id) === agent && rootAgents(ctx.agents).includes(agent);
 	const pending = (state, id) => [...state.agent.inbox.nextStep, ...state.agent.inbox.nextTurn].find((message) => message.id === id);
 	function mutate(state, callback) {
 		state.internal++;
@@ -642,12 +643,12 @@ function apply(ctx, config) {
 		states.delete(agent);
 	});
 	ctx.effect(() => ctx.jev.onFeatureStateChange((features) => {
-		for (const agent of ctx.agents.roots()) {
+		for (const agent of rootAgents(ctx.agents)) {
 			const state = initialize(agent);
 			if (state.enabled !== (features[FEATURE] === true) || state.markerFailed) mode(state, features[FEATURE] === true, agent.status === "running");
 		}
 	}));
-	for (const agent of ctx.agents.roots()) initialize(agent);
+	for (const agent of rootAgents(ctx.agents)) initialize(agent);
 	ctx.on("agent/inbox/inserted", ({ agent, message }) => {
 		if (!live(agent) || message.source.kind !== "user") return;
 		const state = initialize(agent);

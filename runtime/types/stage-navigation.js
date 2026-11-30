@@ -71,12 +71,13 @@ export class StageNavigationManager {
             maxRequestChars: this.config.maxRequestChars.get(), concurrency: this.config.concurrency.get() };
     }
     async preparation(signal) {
+        await this.ctx.jev.refreshConfiguredModels?.();
         for (;;) {
             signal.throwIfAborted();
             const connections = this.ctx.jev.stageConnections();
             const connection = this.ctx.jev.judgmentConnectionIdentity();
             const identity = this.identity();
-            const refs = [...new Set(connections.map(item => item.credentialRef))];
+            const refs = [...new Set(connections.map(item => item.credentialRef).filter(Boolean))];
             const secrets = [];
             for (const ref of refs) {
                 let value;
